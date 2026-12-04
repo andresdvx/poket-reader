@@ -77,6 +77,7 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
         settings.size = Level::High;
         settings.spacing = Level::Low;
         settings.margins = Level::High;
+        settings.orientation = Orientation::Portrait;
         library.setPreferences(settings);
         const auto index = library.add(path, epubBook.metadata());
         check(index == library.add(path, epubBook.metadata()) && library.books().size() == 1,
@@ -104,7 +105,8 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
         const auto& settings = library.preferences();
         check(settings.theme == Theme::Dark && settings.typeface == Typeface::Serif
               && settings.size == Level::High && settings.spacing == Level::Low
-              && settings.margins == Level::High, "reload all reading preferences");
+              && settings.margins == Level::High && settings.orientation == Orientation::Portrait,
+              "reload all reading preferences");
     }
     std::ofstream(root / "library.xml", std::ios::trunc) << "<library";
     {
@@ -131,17 +133,19 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
     const Library legacy(root.string());
     check(legacy.books().size() == 1 && legacy.preferences().theme == Theme::Sepia
           && legacy.preferences().typeface == Typeface::System
+          && legacy.preferences().orientation == Orientation::Landscape
           && legacy.booksFolder() == defaultBooksFolder, "legacy library defaults");
 
     std::ofstream(root / "library.xml", std::ios::trunc)
         << "<library version=\"1\" booksFolder=\"sdmc:/../invalid\" theme=\"999\" typeface=\"1\" size=\"broken\""
-           " margins=\"0\" spacing=\"2\"/>";
+           " margins=\"0\" spacing=\"2\" orientation=\"3\"/>";
     const Library partial(root.string());
     const auto& preferences = partial.preferences();
     check(partial.booksFolder() == defaultBooksFolder, "invalid folder falls back independently");
     check(preferences.theme == Theme::Sepia && preferences.size == Level::Medium
           && preferences.typeface == Typeface::Serif && preferences.margins == Level::Low
-          && preferences.spacing == Level::High, "invalid values fall back independently");
+          && preferences.spacing == Level::High && preferences.orientation == Orientation::Landscape,
+          "invalid values fall back independently");
 }
 
 void checkBrowser(const fs::path& root) {

@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.1.4
+
+- Añade la lectura vertical desde **Settings → Orientation → Portrait**, con el EPUB a la izquierda y los controles táctiles a la derecha.
+- Conserva el pasaje al cambiar de orientación y guarda la preferencia entre sesiones.
+- El QR de instalación de FBI descarga el CIA de la última release.
+
 ## 0.1.3
 
 - Lista los EPUB de una carpeta configurable de la SD con portada, título y progreso.

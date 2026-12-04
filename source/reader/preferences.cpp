@@ -14,7 +14,8 @@ reader::Layout readingLayout(const Preferences& preferences) {
     const auto margins = static_cast<unsigned>(preferences.margins);
     const auto size = static_cast<unsigned>(preferences.size);
     const auto spacing = static_cast<unsigned>(preferences.spacing);
-    return {widths.at(margins), heights.at(margins), scales.at(size),
+    const float rotation = preferences.orientation == Orientation::Portrait ? 160.0f : 0.0f;
+    return {widths.at(margins) - rotation, heights.at(margins) + rotation, scales.at(size),
             lineHeights.at(size) + lineOffsets.at(spacing), gaps.at(spacing)};
 }
 

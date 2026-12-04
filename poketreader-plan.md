@@ -171,7 +171,7 @@ Implementa un sistema centralizado de entrada que permita configurar acciones co
 - Settings Screen.
 - About Screen.
 
-Considera para versiones futuras un modo de lectura vertical que permita sostener la consola como un libro abierto.
+El lector incluye un modo de lectura vertical para sostener la consola como un libro abierto. Selecciona **Portrait** en **Settings → Orientation** para leer en la pantalla superior a la izquierda y usar los controles táctiles a la derecha.
 
 ## 5. Arquitectura de software
 
@@ -443,7 +443,6 @@ No implementar durante el MVP:
 - Diccionario offline.
 - Subrayado y anotaciones.
 - Estadísticas avanzadas.
-- Modo de lectura vertical.
 - Sincronización inalámbrica.
 - Catálogos OPDS.
 - Integración con Calibre.

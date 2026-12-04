@@ -16,9 +16,9 @@ Recreaciones basadas en fotos de Poket Reader funcionando en una Nintendo 3DS.
 
 En una consola con **Luma3DS y FBI**, conéctate a Internet, abre **FBI → Remote Install → Scan QR Code**, escanea el código y confirma la instalación. Después abre **Poket Reader** desde el menú HOME.
 
-[![QR de instalación de Poket Reader v0.1.3 para FBI](docs/images/fbi-qr-v0.1.3.png)](https://github.com/andresdvx/poket-reader/releases/download/v0.1.3/poket-reader.cia)
+[![QR de instalación de la última versión de Poket Reader para FBI](docs/images/fbi-qr-latest.png)](https://github.com/andresdvx/poket-reader/releases/latest/download/poket-reader.cia)
 
-El QR apunta al [CIA de la release v0.1.3](https://github.com/andresdvx/poket-reader/releases/tag/v0.1.3), que incorpora el catálogo de EPUB con portadas. Para instalarlo desde la tarjeta, copia el CIA a la SD y selecciónalo en **FBI → SD**. Para usar Homebrew Launcher, extrae la carpeta `3ds` del ZIP de instalación de esa release en la raíz de la SD. Conserva `/3ds/poket-reader/data/` al actualizar para mantener tus datos.
+El QR descarga el CIA de la [última release](https://github.com/andresdvx/poket-reader/releases/latest). Para instalarlo desde la tarjeta, copia el CIA a la SD y selecciónalo en **FBI → SD**. Para usar Homebrew Launcher, extrae la carpeta `3ds` del ZIP de instalación de esa release en la raíz de la SD. Conserva `/3ds/poket-reader/data/` al actualizar para mantener tus datos.
 
 ## Copiar y abrir un EPUB
 
@@ -99,6 +99,7 @@ Abre **Settings** en la biblioteca o pulsa **X** durante la lectura. En la panta
 - **Theme** aplica el tema claro, oscuro o sepia a ambas pantallas.
 - **Typeface** alterna entre la sans serif del sistema y la serif incluida. Los caracteres que faltan en la serif se buscan en la fuente del sistema.
 - **Text size**, **Margins** y **Line spacing** ofrecen tres valores cada uno. **Reset defaults** restaura los valores iniciales.
+- **Orientation** alterna entre **Landscape** y **Portrait**. En vertical, gira la consola un cuarto de vuelta hacia la izquierda. El EPUB se lee en la pantalla superior, que queda a la izquierda, y los controles táctiles quedan a la derecha. Usa **L/R** o toca los botones de página. Los menús se muestran en horizontal.
 
 Los ajustes se aplican de inmediato y se guardan en el mismo archivo de estado de la biblioteca, con su mecanismo de respaldo. Las bibliotecas de versiones anteriores reciben los valores por defecto. Al cambiar el diseño durante la lectura, el lector repagina el capítulo y conserva la ubicación dentro del contenido.
 

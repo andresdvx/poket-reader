@@ -129,7 +129,8 @@ bool readSnapshot(const std::string& path, std::vector<LibraryBook>& books, Pref
         readChoice(root, "typeface", defaults.typeface, Typeface::Serif),
         readChoice(root, "size", defaults.size, Level::High),
         readChoice(root, "margins", defaults.margins, Level::High),
-        readChoice(root, "spacing", defaults.spacing, Level::High)
+        readChoice(root, "spacing", defaults.spacing, Level::High),
+        readChoice(root, "orientation", defaults.orientation, Orientation::Portrait)
     };
     const std::string_view folder = root.attribute("booksFolder").value();
     booksFolder = (folder == "sdmc:/" || sdPath(folder)) ? folder : defaultBooksFolder;
@@ -255,6 +256,7 @@ bool Library::save() {
     root.append_attribute("size") = static_cast<unsigned>(preferences_.size);
     root.append_attribute("margins") = static_cast<unsigned>(preferences_.margins);
     root.append_attribute("spacing") = static_cast<unsigned>(preferences_.spacing);
+    root.append_attribute("orientation") = static_cast<unsigned>(preferences_.orientation);
     for (const auto& book : books_) {
         auto node = root.append_child("book");
         node.append_attribute("path") = book.path.c_str();

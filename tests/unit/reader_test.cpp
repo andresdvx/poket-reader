@@ -72,6 +72,19 @@ void checkSession(const std::string& fixtures) {
     session.reflow(advance, readingLayout({}));
     check(session.pageIndex() == 1 && session.pageCount() == originalPageCount,
           "repeated reflow returns to the original page");
+    Preferences portraitSettings;
+    portraitSettings.orientation = Orientation::Portrait;
+    const auto portrait = readingLayout(portraitSettings);
+    check(portrait.width == 184 && portrait.height == 332, "portrait reading area");
+    session.reflow(advance, portrait);
+    check(order(session.page().start) != order(anchor.position) ||
+          session.pageCount() != originalPageCount, "portrait repaginates text");
+    check(session.location().chapter == anchor.chapter &&
+          order(session.location().position) == order(anchor.position) &&
+          order(session.page().start) <= order(anchor.position), "portrait retains source anchor");
+    session.reflow(advance, readingLayout({}));
+    check(session.pageIndex() == 1 && session.pageCount() == originalPageCount,
+          "switching back to landscape restores the original page");
     check(session.nextChapter() && session.chapterIndex() == 1 && session.pageIndex() == 0,
           "next chapter");
     while (session.nextPage()) {}

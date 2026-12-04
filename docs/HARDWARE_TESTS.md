@@ -1,13 +1,14 @@
 # Verificación en Nintendo 3DS
 
-Usa el paquete 0.1.0 y anota el modelo de consola, la versión del sistema y el resultado de cada recorrido. La confirmación del lector en una fase anterior corresponde a aquella compilación. La verificación de esta versión en consola queda pendiente.
+Usa la compilación que vas a verificar y anota la versión de Poket Reader, el modelo de consola, la versión del sistema y el resultado de cada recorrido.
 
 | Recorrido | Resultado esperado | Old 3DS / 2DS | New 3DS / New 2DS XL |
 | --- | --- | --- | --- |
-| Inicio desde Homebrew Launcher | Ambas pantallas muestran la interfaz y aparece `Version 0.1.0` | Pendiente | Pendiente |
+| Inicio desde Homebrew Launcher | Ambas pantallas muestran la interfaz y aparece la versión indicada en `VERSION` | Pendiente | Pendiente |
 | Importar `examples/reader.epub` desde una subcarpeta | Aparece la ficha con portada, autor y título | Pendiente | Pendiente |
 | Leer con L/R y abrir el índice con A | Se ven los acentos y la ilustración. La entrada del segundo capítulo lleva a su inicio | Pendiente | Pendiente |
 | Ajustes mediante X | Tema, serif, tamaño, márgenes e interlineado cambian. B vuelve al mismo pasaje | Pendiente | Pendiente |
+| Lectura vertical desde **X → Orientation → Portrait** | Al girar la consola hacia la izquierda, el texto y la ilustración quedan derechos a la izquierda y los controles táctiles responden a la derecha. L/R también cambian de página. Al reabrir el libro se conservan la orientación y el pasaje. Volver a **Landscape** conserva el pasaje | Pendiente | Pendiente |
 | Marcador con SELECT, salida con START y reapertura | Se conservan el pasaje, el marcador y los ajustes | Pendiente | Pendiente |
 | Suspender y reanudar | Vuelven las dos pantallas con el libro en el mismo pasaje | Pendiente | Pendiente |
 | Quitar la ficha y volver al explorador | Desaparece la ficha y el EPUB sigue en la SD | Pendiente | Pendiente |

@@ -43,15 +43,44 @@ struct Rect {
 
 constexpr Rect primaryButton{24, 85, 272, 44};
 constexpr Rect exitButton{24, 139, 272, 44};
-constexpr Rect readerPreviousPage{24, 43, 128, 35};
-constexpr Rect readerNextPage{168, 43, 128, 35};
-constexpr Rect readerPreviousChapter{24, 84, 128, 35};
-constexpr Rect readerNextChapter{168, 84, 128, 35};
-constexpr Rect readerAddBookmark{24, 125, 128, 35};
-constexpr Rect readerBookmarks{168, 125, 128, 35};
-constexpr Rect readerBack{24, 166, 128, 35};
-constexpr Rect readerSettings{168, 166, 128, 35};
-constexpr Rect readerContents{168, 5, 128, 32};
+constexpr int readerTopWidth = 400;
+constexpr int readerTouchWidth = 320;
+constexpr int readerScreenHeight = 240;
+
+struct ReaderControl {
+    ReaderChoice choice;
+    const char* label;
+};
+
+constexpr std::array readerControls{
+    ReaderControl{ReaderChoice::Contents, "A  Contents"},
+    ReaderControl{ReaderChoice::PreviousPage, "L  Previous page"},
+    ReaderControl{ReaderChoice::NextPage, "R  Next page"},
+    ReaderControl{ReaderChoice::PreviousChapter, "Previous chapter"},
+    ReaderControl{ReaderChoice::NextChapter, "Next chapter"},
+    ReaderControl{ReaderChoice::AddBookmark, "SELECT  Add mark"},
+    ReaderControl{ReaderChoice::Bookmarks, "Y  Bookmarks"},
+    ReaderControl{ReaderChoice::Back, "B  Library"},
+    ReaderControl{ReaderChoice::Settings, "X  Settings"}
+};
+
+Rect readerControlBounds(std::size_t index, bool portrait) {
+    const int width = portrait ? 88 : 128;
+    const int pitch = width + 16;
+    if (index == 0) return {24 + pitch, 5, width, 32};
+    const int slot = static_cast<int>(index) - 1;
+    return {24 + slot % 2 * pitch,
+            (portrait ? 55 : 43) + slot / 2 * (portrait ? 56 : 41),
+            width, portrait ? 40 : 35};
+}
+
+void rotateReaderView(int screenWidth) {
+    // A clockwise draw transform puts the upper screen on the left when held vertically.
+    C2D_ViewReset();
+    C2D_ViewTranslate(screenWidth, 0);
+    C2D_ViewRotateDegrees(90);
+}
+
 constexpr unsigned coverSize = 128;
 constexpr Rect libraryPrevious{184, 5, 31, 28};
 constexpr Rect libraryNext{273, 5, 31, 28};
@@ -92,7 +121,8 @@ MenuView::MenuView() {
         return;
     }
     c3dReady_ = true;
-    if (R_FAILED(fontEnsureMapped()) || !C2D_Init(4096)) {
+    // A dense portrait page can exceed 4096 quads when bold glyphs are drawn twice.
+    if (R_FAILED(fontEnsureMapped()) || !C2D_Init(6144)) {
         error_ = "Citro2D or system font initialization failed";
         return;
     }
@@ -150,16 +180,15 @@ std::optional<LibraryChoice> MenuView::libraryHitTest(touchPosition touch) {
     return std::nullopt;
 }
 
-std::optional<ReaderChoice> MenuView::readerHitTest(touchPosition touch) {
-    if (readerContents.contains(touch)) return ReaderChoice::Contents;
-    if (readerPreviousPage.contains(touch)) return ReaderChoice::PreviousPage;
-    if (readerNextPage.contains(touch)) return ReaderChoice::NextPage;
-    if (readerPreviousChapter.contains(touch)) return ReaderChoice::PreviousChapter;
-    if (readerNextChapter.contains(touch)) return ReaderChoice::NextChapter;
-    if (readerAddBookmark.contains(touch)) return ReaderChoice::AddBookmark;
-    if (readerBookmarks.contains(touch)) return ReaderChoice::Bookmarks;
-    if (readerBack.contains(touch)) return ReaderChoice::Back;
-    if (readerSettings.contains(touch)) return ReaderChoice::Settings;
+std::optional<ReaderChoice> MenuView::readerHitTest(touchPosition touch) const {
+    const bool portrait = preferences_.orientation == Orientation::Portrait;
+    if (portrait) {
+        if (touch.px >= readerTouchWidth || touch.py >= readerScreenHeight) return std::nullopt;
+        touch = {touch.py, static_cast<u16>(readerTouchWidth - 1 - touch.px)};
+    }
+    for (std::size_t index = 0; index < readerControls.size(); ++index) {
+        if (readerControlBounds(index, portrait).contains(touch)) return readerControls[index].choice;
+    }
     return std::nullopt;
 }
 
@@ -343,7 +372,8 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
         const std::vector<epub::Block> sample{{0, {{epub::RunKind::Text,
             u8"Café en la montaña. La primera luz del día cruzó la ventana y cayó sobre las páginas abiertas."}}}};
         const auto preview = reader::paginate(sample, layout, measure(preferences_.typeface));
-        drawReadingText(preview.front(), layout);
+        drawReadingText(preview.front(), layout, (400 - layout.width) / 2,
+                        std::max(34.0f, (240 - layout.height) / 2));
     } else {
         const float width = page.showCover ? 226 : 352;
         text(page.title.c_str(), 24, 70, 0.9f, theme.ink, 0, width);
@@ -408,12 +438,13 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
     return true;
 }
 
-void MenuView::drawReadingText(const reader::Page& page, const reader::Layout& layout) {
+void MenuView::drawReadingText(const reader::Page& page, const reader::Layout& layout,
+                               float originX, float originY) {
     const auto& theme = palette(preferences_.theme);
     for (const auto& fragment : page.fragments) {
         C3D_Mtx transform;
-        const float x = (400 - layout.width) / 2 + fragment.x;
-        const float y = (240 - layout.height) / 2 + fragment.y;
+        const float x = originX + fragment.x;
+        const float y = originY + fragment.y;
         if (fragment.italic) {
             C2D_ViewSave(&transform);
             C2D_ViewTranslate(x + 2, y);
@@ -463,8 +494,17 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
     if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
     C2D_TextBufClear(textBuffer_);
     const auto& theme = palette(preferences_.theme);
+    const bool portrait = preferences_.orientation == Orientation::Portrait;
+    const int pageWidth = portrait ? readerScreenHeight : readerTopWidth;
+    const int pageHeight = portrait ? readerTopWidth : readerScreenHeight;
+    const int pageInset = portrait ? 18 : 28;
+    const int headerWidth = pageWidth - 2 * pageInset;
+    const auto& layout = session.layout();
+    const float pageLeft = (pageWidth - layout.width) / 2;
+    const float pageTop = (pageHeight - layout.height) / 2;
     C2D_TargetClear(top_, theme.paper);
     C2D_SceneBegin(top_);
+    if (portrait) rotateReaderView(readerTopWidth);
     std::string title = session.title().substr(0, 44);
     if (title.size() < session.title().size()) {
         while (!title.empty() && (static_cast<unsigned char>(session.title()[title.size()])
@@ -473,46 +513,55 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
         }
         title += "...";
     }
-    text(title.c_str(), 28, 8, 0.46f, theme.muted, 0, 344);
-    fill({28, 28, 344, 1}, theme.line);
-    drawReadingText(session.page(), session.layout());
+    text(title.c_str(), pageInset, 8, 0.46f, theme.muted, 0, headerWidth);
+    fill({pageInset, 28, headerWidth, 1}, theme.line);
+    drawReadingText(session.page(), layout, pageLeft, pageTop);
     if (const auto& item = session.page().illustration) {
-        const float top = (240 - session.layout().height) / 2 + item->y;
+        const float top = pageTop + item->y;
         if (showCover_) {
             const C2D_Image image{&coverTexture_, &coverRegion_};
-            C2D_DrawImageAt(image, 200 - coverRegion_.width / 2.0f,
+            C2D_DrawImageAt(image, (pageWidth - coverRegion_.width) / 2.0f,
                             top + (item->height - coverRegion_.height) / 2, 0);
         } else {
-            text("Image unavailable", 0, top + item->height / 2 - 8, 0.46f, theme.muted, 400);
+            text("Image unavailable", 0, top + item->height / 2 - 8, 0.46f, theme.muted, pageWidth);
         }
     }
     char progress[64];
     std::snprintf(progress, sizeof(progress), "Chapter %zu/%zu     Page %zu/%zu",
                   session.chapterIndex() + 1, session.chapterCount(),
                   session.pageIndex() + 1, session.pageCount());
-    fill({28, 213, 344, 1}, theme.line);
-    text(progress, 0, 219, 0.44f, theme.muted, 400);
+    fill({pageInset, pageHeight - 27, headerWidth, 1}, theme.line);
+    text(progress, 0, pageHeight - 21, 0.44f, theme.muted, pageWidth, headerWidth);
 
     C2D_TargetClear(bottom_, theme.surface);
     C2D_SceneBegin(bottom_);
+    if (portrait) rotateReaderView(readerTouchWidth);
     text("Reading", 24, 15, 0.7f, theme.ink);
-    const auto control = [this, &theme](Rect bounds, const char* label, bool enabled) {
-        fill(bounds, enabled ? theme.olive : theme.line);
-        text(label, bounds.x, bounds.y + 10, 0.46f, enabled ? theme.paper : theme.ink, bounds.width);
-    };
-    control(readerContents, "A  Contents", !session.contents().empty());
     const bool hasPreviousChapter = session.chapterIndex() > 0;
     const bool hasNextChapter = session.chapterIndex() + 1 < session.chapterCount();
-    control(readerPreviousPage, "L  Previous page", hasPreviousChapter || session.pageIndex() > 0);
-    control(readerNextPage, "R  Next page", hasNextChapter || session.pageIndex() + 1 < session.pageCount());
-    control(readerPreviousChapter, "Previous chapter", hasPreviousChapter);
-    control(readerNextChapter, "Next chapter", hasNextChapter);
-    control(readerAddBookmark, "SELECT  Add mark", true);
-    control(readerBookmarks, "Y  Bookmarks", true);
-    control(readerBack, "B  Library", true);
-    control(readerSettings, "X  Settings", true);
+    for (std::size_t index = 0; index < readerControls.size(); ++index) {
+        const auto& control = readerControls[index];
+        const auto bounds = readerControlBounds(index, portrait);
+        bool enabled = true;
+        switch (control.choice) {
+            case ReaderChoice::Contents: enabled = !session.contents().empty(); break;
+            case ReaderChoice::PreviousPage: enabled = hasPreviousChapter || session.pageIndex() > 0; break;
+            case ReaderChoice::NextPage:
+                enabled = hasNextChapter || session.pageIndex() + 1 < session.pageCount();
+                break;
+            case ReaderChoice::PreviousChapter: enabled = hasPreviousChapter; break;
+            case ReaderChoice::NextChapter: enabled = hasNextChapter; break;
+            default: break;
+        }
+        fill(bounds, enabled ? theme.olive : theme.line);
+        text(control.label, bounds.x, bounds.y + (bounds.height - 15) / 2, 0.46f,
+             enabled ? theme.paper : theme.ink, bounds.width, bounds.width - 8);
+    }
     text(notice ? notice : "D-pad Left/Right  Chapter     START  Exit",
-         0, 206, 0.42f, notice ? theme.warning : theme.muted, 320);
+         0, portrait ? 274 : 206, 0.42f, notice ? theme.warning : theme.muted,
+         portrait ? readerScreenHeight : readerTouchWidth,
+         portrait ? readerScreenHeight - 32 : readerTouchWidth - 32);
+    if (portrait) C2D_ViewReset();
     C3D_FrameEnd(0);
     return true;
 }

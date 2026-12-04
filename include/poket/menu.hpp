@@ -48,7 +48,7 @@ public:
     reader::GlyphAdvance measure(Typeface typeface) const;
     static std::optional<bool> homeHitTest(touchPosition touch);
     static std::optional<std::size_t> listHitTest(touchPosition touch, std::size_t selected, std::size_t size);
-    static std::optional<ReaderChoice> readerHitTest(touchPosition touch);
+    std::optional<ReaderChoice> readerHitTest(touchPosition touch) const;
     static std::optional<LibraryChoice> libraryHitTest(touchPosition touch);
 
 private:
@@ -59,7 +59,8 @@ private:
     void prepareIllustration(const reader::Session& session);
     C2D_Font fontFor(Typeface typeface, char32_t code) const;
     static float advance(C2D_Font font, char32_t code);
-    void drawReadingText(const reader::Page& page, const reader::Layout& layout);
+    void drawReadingText(const reader::Page& page, const reader::Layout& layout,
+                         float left, float top);
 
     Preferences preferences_;
     bool c3dReady_ = false;

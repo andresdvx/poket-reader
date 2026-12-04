@@ -26,7 +26,7 @@ void onAptEvent(APT_HookType event, void* data) {
     }
 }
 
-std::optional<ReaderChoice> readerChoice(const InputManager& input) {
+std::optional<ReaderChoice> readerChoice(const InputManager& input, const MenuView& view) {
     if (input.pressed(Action::Back)) return ReaderChoice::Back;
     if (input.pressed(Action::PreviousPage)) return ReaderChoice::PreviousPage;
     if (input.pressed(Action::NextPage)) return ReaderChoice::NextPage;
@@ -36,7 +36,7 @@ std::optional<ReaderChoice> readerChoice(const InputManager& input) {
     if (input.pressed(Action::Bookmarks)) return ReaderChoice::Bookmarks;
     if (input.pressed(Action::Settings)) return ReaderChoice::Settings;
     if (input.pressed(Action::Select)) return ReaderChoice::Contents;
-    if (const auto touch = input.touchPressed()) return MenuView::readerHitTest(*touch);
+    if (const auto touch = input.touchPressed()) return view.readerHitTest(*touch);
     return std::nullopt;
 }
 
@@ -172,6 +172,7 @@ void Application::updateList() {
                           {"Text size", sizes.at(static_cast<unsigned>(prefs.size))},
                           {"Margins", margins.at(static_cast<unsigned>(prefs.margins))},
                           {"Line spacing", spacing.at(static_cast<unsigned>(prefs.spacing))},
+                          {"Orientation", prefs.orientation == Orientation::Portrait ? "Portrait" : "Landscape"},
                           {"Reset defaults", {}}, {"About", {}}};
             break;
         }
@@ -349,13 +350,14 @@ void Application::adjustSettings(int direction) {
         case 2: updated.size = cycle(current.size, 3); break;
         case 3: updated.margins = cycle(current.margins, 3); break;
         case 4: updated.spacing = cycle(current.spacing, 3); break;
-        case 5: updated = {}; break;
-        case 6: navigate(Screen::About); return;
+        case 5: updated.orientation = cycle(current.orientation, 2); break;
+        case 6: updated = {}; break;
+        case 7: navigate(Screen::About); return;
     }
-    const auto typography = [](const Preferences& prefs) {
-        return std::tie(prefs.typeface, prefs.size, prefs.margins, prefs.spacing);
+    const auto layoutSettings = [](const Preferences& prefs) {
+        return std::tie(prefs.typeface, prefs.size, prefs.margins, prefs.spacing, prefs.orientation);
     };
-    if (reading_ && typography(updated) != typography(current)) {
+    if (reading_ && layoutSettings(updated) != layoutSettings(current)) {
         reading_->reflow(view_.measure(updated.typeface), readingLayout(updated));
         recordProgress();
     }
@@ -548,7 +550,7 @@ void Application::loop() {
 
         try {
             if (screen_ == Screen::Reading) {
-                if (const auto choice = readerChoice(input)) {
+                if (const auto choice = readerChoice(input, view_)) {
                     notice_ = nullptr;
                     read(*choice);
                     dirty_ = true;
@@ -596,7 +598,7 @@ void Application::loop() {
                     notice_ = nullptr;
                     dirty_ = true;
                     activate();
-                } else if (screen_ == Screen::Settings && selected_ < 5 &&
+                } else if (screen_ == Screen::Settings && selected_ < 6 &&
                            (input.pressed(Action::PreviousChapter) || input.pressed(Action::NextChapter))) {
                     notice_ = nullptr;
                     dirty_ = true;

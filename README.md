@@ -16,9 +16,9 @@ Recreaciones basadas en fotos de Poket Reader funcionando en una Nintendo 3DS.
 
 En una consola con **Luma3DS y FBI**, conéctate a Internet, abre **FBI → Remote Install → Scan QR Code**, escanea el código y confirma la instalación. Después abre **Poket Reader** desde el menú HOME.
 
-[![QR de instalación de Poket Reader para FBI](docs/images/fbi-qr-v0.1.2.png)](https://github.com/andresdvx/poket-reader/releases/download/v0.1.2/poket-reader.cia)
+[![QR de instalación de Poket Reader v0.1.3 para FBI](docs/images/fbi-qr-v0.1.3.png)](https://github.com/andresdvx/poket-reader/releases/download/v0.1.3/poket-reader.cia)
 
-El QR apunta al [CIA de la release v0.1.2](https://github.com/andresdvx/poket-reader/releases/tag/v0.1.2), probado desde HOME en una Nintendo 3DS. Para instalarlo desde la tarjeta, copia el CIA a la SD y selecciónalo en **FBI → SD**. Para usar Homebrew Launcher, extrae la carpeta `3ds` del ZIP de instalación de esa release en la raíz de la SD. Conserva `/3ds/poket-reader/data/` al actualizar para mantener tus datos.
+El QR apunta al [CIA de la release v0.1.3](https://github.com/andresdvx/poket-reader/releases/tag/v0.1.3), que incorpora el catálogo de EPUB con portadas. Para instalarlo desde la tarjeta, copia el CIA a la SD y selecciónalo en **FBI → SD**. Para usar Homebrew Launcher, extrae la carpeta `3ds` del ZIP de instalación de esa release en la raíz de la SD. Conserva `/3ds/poket-reader/data/` al actualizar para mantener tus datos.
 
 ## Copiar y abrir un EPUB
 
@@ -168,4 +168,4 @@ El [paquete CIA](docs/INSTALL.md#instalar-el-cia-con-fbi) permite abrir Poket Re
 
 El resultado es `poket-reader.cia`. Usa el mismo Title ID `000400000F50C100` para las actualizaciones y el archivo `VERSION` para numerarlas. El CIA incluye el icono, el banner y el RomFS. La biblioteca y las preferencias permanecen en `/3ds/poket-reader/data/`.
 
-Para reproducir el CIA publicado en v0.1.2, ejecuta `make cia-safe`. El resultado es `build/poket-reader-no-banner.cia`, con el mismo Title ID y la revisión de instalación 0.1.2. La pantalla de bienvenida de esa compilación muestra la versión 0.1.0 del lector.
+Para reproducir el CIA publicado en v0.1.3, ejecuta `make cia-safe`. El resultado es `build/poket-reader-no-banner.cia`, con el mismo Title ID y la revisión de instalación 0.1.3. La pantalla de bienvenida de esa compilación muestra la versión 0.1.0 del lector.

@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.1.3
+
+- Lista los EPUB de una carpeta configurable de la SD con portada, título y progreso.
+- Abre cada libro directamente desde el catálogo y añade controles para cambiar de carpeta, actualizar la lista y pasar de página.
+- Retira el acceso directo a `read.epub`.
+
 ## 0.1.2
 
 - Distribuye un CIA sin banner, instalable con FBI y accesible desde el menú HOME.

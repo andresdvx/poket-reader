@@ -70,7 +70,7 @@ cia-banner.bnr: $(CIA_ASSETS) ../Makefile
 ../poket-reader.cia: CIA_BANNER_FLAGS = -banner cia-banner.bnr
 ../poket-reader.cia: CIA_TEST_INCREMENT = 0
 ../poket-reader.cia: cia-banner.bnr
-poket-reader-no-banner.cia: CIA_TEST_INCREMENT = 2
+poket-reader-no-banner.cia: CIA_TEST_INCREMENT = 3
 
 ../poket-reader.3dsx: ../poket-reader.elf ../poket-reader.smdh $(FONT_FILES)
 ../poket-reader.elf: $(OFILES) ../Makefile

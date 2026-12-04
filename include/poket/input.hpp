@@ -1,16 +1,19 @@
 #pragma once
 
 #include <3ds.h>
+#include <optional>
 
 namespace poket {
 
 struct ButtonBindings {
-    u32 open = KEY_A;
+    u32 select = KEY_A;
     u32 back = KEY_B;
     u32 exit = KEY_START;
+    u32 previous = KEY_DUP;
+    u32 next = KEY_DDOWN;
 };
 
-enum class Action { Open, Back, Exit };
+enum class Action { Select, Back, Exit, Previous, Next };
 
 class InputManager {
 public:
@@ -18,6 +21,7 @@ public:
 
     void update();
     bool pressed(Action action) const;
+    std::optional<touchPosition> touchPressed() const;
 
 private:
     ButtonBindings bindings_;

@@ -2,6 +2,7 @@
 #include <poket/filesystem.hpp>
 #include <poket/input.hpp>
 #include <poket/logger.hpp>
+#include <poket/menu.hpp>
 
 #include <atomic>
 #include <cstdio>
@@ -9,97 +10,74 @@
 namespace poket {
 namespace {
 
-enum class Screen { Home, Library };
-
 void onAptEvent(APT_HookType event, void* data) {
     if (event == APTHOOK_ONRESTORE || event == APTHOOK_ONWAKEUP) {
         static_cast<std::atomic<bool>*>(data)->store(true);
     }
 }
 
-class ConsoleSession {
-public:
-    ConsoleSession() {
-        gfxInitDefault();
-        consoleInit(GFX_TOP, &top_);
-        consoleInit(GFX_BOTTOM, &bottom_);
-        aptHook(&hook_, onAptEvent, &redraw_);
-    }
-
-    ~ConsoleSession() {
-        aptUnhook(&hook_);
-        gfxExit();
-    }
-
-    ConsoleSession(const ConsoleSession&) = delete;
-    ConsoleSession& operator=(const ConsoleSession&) = delete;
-
-    bool needsRedraw() {
-        return redraw_.exchange(false);
-    }
-
-    void draw(Screen screen, int storageError) {
-        consoleSelect(&top_);
-        consoleClear();
-        std::puts("POKET READER\n\nYour library in your pocket.\nVersion 0.0.1");
-
-        consoleSelect(&bottom_);
-        consoleClear();
-        if (screen == Screen::Home) {
-            std::puts("Welcome to Poket Reader!\n\n[A] Open library");
-        } else {
-            std::puts("Library\n\nNo books yet.\n\n[B] Back");
-        }
-        std::puts("[START] Exit");
-
-        if (storageError != 0) {
-            std::printf("\nSD storage unavailable (error %d).\n", storageError);
-        }
-    }
-
-    void present() {
-        gfxFlushBuffers();
-        gfxSwapBuffers();
-        gspWaitForVBlank();
-    }
-
-private:
-    PrintConsole top_{};
-    PrintConsole bottom_{};
-    aptHookCookie hook_{};
-    std::atomic<bool> redraw_{true};
-};
-
 } // namespace
 
 int run() {
-    ConsoleSession console;
     initializeLogging();
+    MenuView view;
+    if (const char* error = view.error()) {
+        std::fprintf(stderr, "[Poket Reader] %s\n", error);
+        return 1;
+    }
+
+    char storageWarning[48]{};
     const int storageError = prepareStorage();
     if (storageError != 0) {
         logError("Preparing SD storage", storageError);
+        std::snprintf(storageWarning, sizeof(storageWarning),
+                      "SD storage unavailable (error %d).", storageError);
     }
+
+    std::atomic<bool> resumed{false};
+    aptHookCookie hook{};
+    aptHook(&hook, onAptEvent, &resumed);
 
     InputManager input;
     Screen screen = Screen::Home;
+    MenuChoice focus = MenuChoice::Primary;
+    bool dirty = true;
     while (aptMainLoop()) {
         input.update();
-        if (input.pressed(Action::Exit)) {
-            break;
+        if (input.pressed(Action::Exit)) break;
+
+        const Screen previousScreen = screen;
+        const MenuChoice previousFocus = focus;
+        if (input.pressed(Action::Previous)) {
+            focus = MenuChoice::Primary;
+        } else if (input.pressed(Action::Next)) {
+            focus = MenuChoice::Exit;
         }
 
-        const Screen previous = screen;
-        if (screen == Screen::Home && input.pressed(Action::Open)) {
-            screen = Screen::Library;
-        } else if (screen == Screen::Library && input.pressed(Action::Back)) {
-            screen = Screen::Home;
+        std::optional<MenuChoice> activated;
+        if (screen == Screen::Library && input.pressed(Action::Back)) {
+            activated = MenuChoice::Primary;
+        } else if (const auto touch = input.touchPressed()) {
+            activated = MenuView::hitTest(*touch);
+        } else if (input.pressed(Action::Select)) {
+            activated = focus;
         }
 
-        if (console.needsRedraw() || screen != previous) {
-            console.draw(screen, storageError);
+        if (activated == MenuChoice::Exit) break;
+        if (activated == MenuChoice::Primary) {
+            screen = screen == Screen::Home ? Screen::Library : Screen::Home;
+            focus = MenuChoice::Primary;
         }
-        console.present();
+
+        const bool restored = resumed.exchange(false);
+        dirty = dirty || restored || screen != previousScreen || focus != previousFocus;
+        if (dirty) {
+            dirty = !view.draw(screen, focus, storageError ? storageWarning : nullptr);
+        }
+        gspWaitForVBlank();
     }
+
+    aptUnhook(&hook);
     return 0;
 }
 

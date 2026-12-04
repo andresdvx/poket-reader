@@ -14,7 +14,7 @@ CPPFLAGS := -D__3DS__ -I../include -I$(CTRULIB)/include
 CXXFLAGS := $(ARCH) -std=c++17 -O2 -g -Wall -Wextra -mword-relocations -ffunction-sections
 LDFLAGS := $(ARCH) -specs=3dsx.specs -g
 LIBPATHS := -L$(CTRULIB)/lib
-LIBS := -lctru -lm
+LIBS := -lcitro2d -lcitro3d -lctru -lm
 LD := $(CXX)
 
 ifeq ($(BUILDING),)
@@ -33,9 +33,9 @@ clean:
 
 else
 
-VPATH := ../source ../source/core/application ../source/core/filesystem ../source/core/input ../source/core/logging
+VPATH := ../source ../source/core/application ../source/core/filesystem ../source/core/input ../source/core/logging ../source/ui
 DEPSDIR := .
-OFILES := main.o application.o filesystem.o input.o logger.o
+OFILES := main.o application.o filesystem.o input.o logger.o menu.o
 _3DSXFLAGS := --smdh=../poket-reader.smdh
 
 .PHONY: all

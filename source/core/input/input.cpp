@@ -11,11 +11,20 @@ void InputManager::update() {
 
 bool InputManager::pressed(Action action) const {
     switch (action) {
-        case Action::Open: return (pressed_ & bindings_.open) != 0;
+        case Action::Select: return (pressed_ & bindings_.select) != 0;
         case Action::Back: return (pressed_ & bindings_.back) != 0;
         case Action::Exit: return (pressed_ & bindings_.exit) != 0;
+        case Action::Previous: return (pressed_ & bindings_.previous) != 0;
+        case Action::Next: return (pressed_ & bindings_.next) != 0;
     }
     return false;
+}
+
+std::optional<touchPosition> InputManager::touchPressed() const {
+    if (!(pressed_ & KEY_TOUCH)) return std::nullopt;
+    touchPosition position{};
+    hidTouchRead(&position);
+    return position;
 }
 
 } // namespace poket

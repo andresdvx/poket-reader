@@ -1,7 +1,9 @@
 """Generate small, original EPUB fixtures for the desktop tests."""
 
 import base64
+import struct
 import sys
+import zlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
@@ -26,6 +28,28 @@ PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8"
     "/x8AAwMCAO+k7xkAAAAASUVORK5CYII="
 )
+
+def sample_cover():
+    def chunk(name, data):
+        return (struct.pack(">I", len(data)) + name + data
+                + struct.pack(">I", zlib.crc32(name + data)))
+
+    width, height = 80, 112
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            if x < 12 or y < 16:
+                color = (69, 82, 49)
+            elif 25 <= x < 66 and (41 <= y < 46 or 52 <= y < 57):
+                color = (135, 49, 32)
+            else:
+                color = (247, 241, 226)
+            rows.extend(color)
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows))
+            + chunk(b"IEND", b""))
 
 
 def write_book(path, version="3.0", failure=None, reader_sample=False):
@@ -69,7 +93,7 @@ def write_book(path, version="3.0", failure=None, reader_sample=False):
         if reader_sample:
             second = "<html>" if failure == "bad-second" else CHAPTER.replace("Café &amp; té", "Capítulo dos")
             archive.writestr("OPS/text/second.xhtml", second)
-        archive.writestr("OPS/art/cover.png", PNG)
+        archive.writestr("OPS/art/cover.png", sample_cover() if reader_sample else PNG)
 
 
 if __name__ == "__main__":

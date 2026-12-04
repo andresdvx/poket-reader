@@ -1,15 +1,24 @@
 #include <poket/application.hpp>
 #include <poket/filesystem.hpp>
 #include <poket/input.hpp>
+#include <poket/library.hpp>
 #include <poket/logger.hpp>
 #include <poket/menu.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
+#include <numeric>
 #include <sys/stat.h>
 
 namespace poket {
 namespace {
+
+using Clock = std::chrono::steady_clock;
+constexpr std::string_view sdRoot = "sdmc:/";
+
+enum class Screen { Home, Library, Browser, Details, ConfirmRemove, Reading, Bookmarks };
 
 void onAptEvent(APT_HookType event, void* data) {
     if (event == APTHOOK_ONRESTORE || event == APTHOOK_ONWAKEUP) {
@@ -23,18 +32,395 @@ std::optional<ReaderChoice> readerChoice(const InputManager& input) {
     if (input.pressed(Action::NextPage)) return ReaderChoice::NextPage;
     if (input.pressed(Action::PreviousChapter)) return ReaderChoice::PreviousChapter;
     if (input.pressed(Action::NextChapter)) return ReaderChoice::NextChapter;
+    if (input.pressed(Action::AddBookmark)) return ReaderChoice::AddBookmark;
+    if (input.pressed(Action::Bookmarks)) return ReaderChoice::Bookmarks;
     if (const auto touch = input.touchPressed()) return MenuView::readerHitTest(*touch);
     return std::nullopt;
 }
 
-void turn(reader::Session& session, ReaderChoice choice) {
-    switch (choice) {
-        case ReaderChoice::PreviousPage: session.previousPage(); break;
-        case ReaderChoice::NextPage: session.nextPage(); break;
-        case ReaderChoice::PreviousChapter: session.previousChapter(); break;
-        case ReaderChoice::NextChapter: session.nextChapter(); break;
-        case ReaderChoice::Back: break;
+class Application {
+public:
+    Application(MenuView& view, std::string storage, int storageError)
+        : view_(view), library_(std::move(storage)) {
+        if (storageError) notice_ = "SD storage unavailable.";
+        if (library_.recovered()) {
+            notice_ = "Library recovered from a saved copy.";
+            saveAt_ = Clock::now() + std::chrono::seconds(2);
+        }
     }
+
+    void loop();
+
+private:
+    void navigate(Screen screen);
+    void updateList();
+    void openDirectory(const std::string& path);
+    void openDetails(std::size_t index, const epub::Book* imported = nullptr);
+    void openBook(std::size_t index, const reader::Location* bookmark = nullptr);
+    void openDirect();
+    void activate();
+    void back();
+    void read(ReaderChoice choice);
+    void recordProgress();
+    void persist();
+    void report(const std::exception& error, const char* notice);
+    bool draw();
+
+    MenuView& view_;
+    Library library_;
+    Screen screen_ = Screen::Home;
+    std::size_t selected_ = 0;
+    std::size_t currentBook_ = 0;
+    bool exit_ = false;
+    bool dirty_ = true;
+    bool saveFailed_ = false;
+    const char* notice_ = nullptr;
+    std::optional<Clock::time_point> saveAt_;
+    std::vector<std::size_t> order_;
+    std::string directory_;
+    std::vector<BrowserEntry> browser_;
+    ListPage list_;
+    std::unique_ptr<reader::Session> reading_;
+};
+
+void Application::navigate(Screen screen) {
+    screen_ = screen;
+    selected_ = 0;
+    notice_ = nullptr;
+    dirty_ = true;
+    updateList();
+}
+
+void Application::updateList() {
+    list_ = {};
+    const auto& books = library_.books();
+    switch (screen_) {
+        case Screen::Library:
+            list_.title = "Library";
+            list_.subtitle = books.empty() ? "Browse the SD card to add a book." : "Recently opened books appear first.";
+            list_.rows = {{"Browse SD card", {}}, {"Open read.epub", {}}};
+            order_.resize(books.size());
+            std::iota(order_.begin(), order_.end(), 0);
+            std::stable_sort(order_.begin(), order_.end(), [&books](auto left, auto right) {
+                return books[left].recent > books[right].recent;
+            });
+            for (auto index : order_) {
+                const auto& book = books[index];
+                list_.rows.push_back({book.title, book.progress
+                    ? "Reading progress: " + std::to_string(book.percent) + "%"
+                    : book.author});
+            }
+            break;
+        case Screen::Browser:
+            list_.title = "Browse SD card";
+            list_.subtitle = shortenUtf8(directory_, 96);
+            list_.rows.push_back({directory_ == sdRoot ? "Back to library" : "Parent folder", {}});
+            for (const auto& entry : browser_) {
+                list_.rows.push_back({entry.name, entry.directory ? "Folder" : "EPUB"});
+            }
+            break;
+        case Screen::Details: {
+            const auto& book = books.at(currentBook_);
+            list_.title = book.title;
+            list_.subtitle = book.author;
+            list_.showCover = true;
+            list_.rows = {{book.progress ? "Resume reading" : "Start reading",
+                           book.progress ? std::to_string(book.percent) + "% read" : ""},
+                          {"Bookmarks", std::to_string(book.bookmarks.size()) + " saved"},
+                          {"Remove from library", {}}};
+            break;
+        }
+        case Screen::ConfirmRemove:
+            list_.title = "Remove from library?";
+            list_.subtitle = books.at(currentBook_).title;
+            list_.rows = {{"Cancel", {}}, {"Remove entry", "Keep the EPUB on the SD card"}};
+            break;
+        case Screen::Bookmarks: {
+            const auto& marks = books.at(currentBook_).bookmarks;
+            list_.title = "Bookmarks";
+            list_.subtitle = marks.empty() ? "No bookmarks yet." : books.at(currentBook_).title;
+            list_.hint = "A Go to bookmark     X Remove     B Back";
+            for (std::size_t index = 0; index < marks.size(); ++index) {
+                const auto& chapter = marks[index].chapter;
+                const auto slash = chapter.find_last_of('/');
+                list_.rows.push_back({"Bookmark " + std::to_string(index + 1),
+                                      shortenUtf8(chapter.substr(slash == chapter.npos ? 0 : slash + 1), 96)});
+            }
+            break;
+        }
+        case Screen::Home:
+        case Screen::Reading:
+            break;
+    }
+}
+
+void Application::openDirectory(const std::string& path) {
+    auto entries = browse(path);
+    directory_ = path;
+    browser_ = std::move(entries);
+    navigate(Screen::Browser);
+}
+
+void Application::openDetails(std::size_t index, const epub::Book* imported) {
+    currentBook_ = index;
+    view_.setCover(std::nullopt);
+    navigate(Screen::Details);
+    try {
+        std::unique_ptr<epub::Book> opened;
+        if (!imported) {
+            opened = std::make_unique<epub::Book>(library_.books().at(index).path);
+            imported = opened.get();
+        }
+        if (!imported->metadata().coverPath.empty()) {
+            view_.setCover(decodeCover(imported->readImage(imported->metadata().coverPath)));
+        }
+    } catch (const epub::Error& error) {
+        std::fprintf(stderr, "[Poket Reader] Cover: %s\n", error.what());
+    }
+}
+
+void Application::openBook(std::size_t index, const reader::Location* bookmark) {
+    const auto& entry = library_.books().at(index);
+    auto session = std::make_unique<reader::Session>(entry.path, MenuView::glyphAdvance);
+    const auto* target = bookmark ? bookmark : entry.progress ? &*entry.progress : nullptr;
+    bool restored = true;
+    try {
+        if (target) restored = session->seek(*target);
+    } catch (const epub::Error& error) {
+        if (bookmark) throw;
+        std::fprintf(stderr, "[Poket Reader] Saved chapter: %s\n", error.what());
+        restored = false;
+    }
+    if (bookmark && !restored) throw std::runtime_error("Bookmark chapter is missing");
+    currentBook_ = index;
+    library_.opened(index);
+    reading_ = std::move(session);
+    navigate(Screen::Reading);
+    if (!restored) notice_ = "Saved chapter is unavailable.";
+    recordProgress();
+    persist();
+}
+
+void Application::openDirect() {
+    const auto path = std::string(appDirectory) + "/read.epub";
+    struct stat entry {};
+    if (::stat(path.c_str(), &entry) != 0 || !S_ISREG(entry.st_mode)) {
+        notice_ = "Copy read.epub to the app folder.";
+        return;
+    }
+    if (const auto index = library_.find(path)) {
+        openBook(*index);
+        return;
+    }
+    auto session = std::make_unique<reader::Session>(path, MenuView::glyphAdvance);
+    currentBook_ = library_.add(path, session->metadata());
+    library_.opened(currentBook_);
+    reading_ = std::move(session);
+    navigate(Screen::Reading);
+    recordProgress();
+    persist();
+}
+
+void Application::activate() {
+    switch (screen_) {
+        case Screen::Library:
+            if (selected_ == 0) {
+                openDirectory(std::string(sdRoot));
+            } else if (selected_ == 1) {
+                openDirect();
+            } else {
+                openDetails(order_.at(selected_ - 2));
+            }
+            break;
+        case Screen::Browser:
+            if (selected_ == 0) {
+                back();
+            } else {
+                // Copy the entry before changing the directory listing.
+                const auto entry = browser_.at(selected_ - 1);
+                if (entry.directory) {
+                    openDirectory(entry.path);
+                } else {
+                    if (const auto existing = library_.find(entry.path)) {
+                        openDetails(*existing);
+                    } else {
+                        const epub::Book book(entry.path);
+                        const auto index = library_.add(entry.path, book.metadata());
+                        persist();
+                        openDetails(index, &book);
+                    }
+                }
+            }
+            break;
+        case Screen::Details:
+            if (selected_ == 0) openBook(currentBook_);
+            else if (selected_ == 1) navigate(Screen::Bookmarks);
+            else navigate(Screen::ConfirmRemove);
+            break;
+        case Screen::ConfirmRemove:
+            if (selected_ == 1) {
+                library_.remove(currentBook_);
+                persist();
+                navigate(Screen::Library);
+            } else {
+                navigate(Screen::Details);
+            }
+            break;
+        case Screen::Bookmarks: {
+            const auto& mark = library_.books().at(currentBook_).bookmarks.at(selected_);
+            if (!reading_) {
+                openBook(currentBook_, &mark);
+            } else {
+                if (!reading_->seek(mark)) throw std::runtime_error("Bookmark chapter is missing");
+                navigate(Screen::Reading);
+                recordProgress();
+            }
+            break;
+        }
+        case Screen::Home:
+        case Screen::Reading:
+            break;
+    }
+}
+
+void Application::back() {
+    switch (screen_) {
+        case Screen::Library: navigate(Screen::Home); break;
+        case Screen::Browser:
+            if (directory_ == sdRoot) navigate(Screen::Library);
+            else openDirectory(browserParent(directory_));
+            break;
+        case Screen::Details: navigate(Screen::Library); break;
+        case Screen::ConfirmRemove: navigate(Screen::Details); break;
+        case Screen::Reading:
+            persist();
+            reading_.reset();
+            navigate(Screen::Library);
+            break;
+        case Screen::Bookmarks: navigate(reading_ ? Screen::Reading : Screen::Details); break;
+        case Screen::Home: break;
+    }
+}
+
+void Application::recordProgress() {
+    const auto chapter = reading_->chapterIndex();
+    const auto page = reading_->pageIndex();
+    const auto pageCount = reading_->pageCount();
+    const float progress = (chapter + (page + 1.0f) / pageCount) / reading_->chapterCount();
+    const bool lastPage = chapter + 1 == reading_->chapterCount() && page + 1 == pageCount;
+    const unsigned percent = lastPage ? 100 : std::min(99u, static_cast<unsigned>(progress * 100 + 0.5f));
+    library_.record(currentBook_, reading_->location(), percent);
+    saveAt_ = Clock::now() + std::chrono::seconds(2);
+}
+
+void Application::persist() {
+    const bool wasFailed = saveFailed_;
+    saveFailed_ = !library_.save();
+    if (saveFailed_) {
+        if (!wasFailed) std::fprintf(stderr, "[Poket Reader] Could not save library state\n");
+        saveAt_ = Clock::now() + std::chrono::seconds(5);
+    } else {
+        saveAt_.reset();
+    }
+    dirty_ = dirty_ || wasFailed != saveFailed_;
+}
+
+void Application::read(ReaderChoice choice) {
+    bool changed = false;
+    switch (choice) {
+        case ReaderChoice::PreviousPage: changed = reading_->previousPage(); break;
+        case ReaderChoice::NextPage: changed = reading_->nextPage(); break;
+        case ReaderChoice::PreviousChapter: changed = reading_->previousChapter(); break;
+        case ReaderChoice::NextChapter: changed = reading_->nextChapter(); break;
+        case ReaderChoice::Back: back(); break;
+        case ReaderChoice::Bookmarks: navigate(Screen::Bookmarks); break;
+        case ReaderChoice::AddBookmark:
+            if (library_.addBookmark(currentBook_, reading_->location())) {
+                persist();
+                if (!saveFailed_) notice_ = "Bookmark saved.";
+            } else {
+                notice_ = "This book already has 16 bookmarks.";
+            }
+            break;
+    }
+    if (changed) recordProgress();
+}
+
+void Application::report(const std::exception& error, const char* notice) {
+    std::fprintf(stderr, "[Poket Reader] %s\n", error.what());
+    notice_ = notice;
+    dirty_ = true;
+}
+
+bool Application::draw() {
+    const auto notice = saveFailed_ ? "Could not save library. Retrying." : notice_;
+    if (screen_ == Screen::Home) return view_.drawHome(selected_ != 0, notice);
+    if (screen_ == Screen::Reading) return view_.drawReader(*reading_, notice);
+    return view_.drawList(list_, selected_, notice);
+}
+
+void Application::loop() {
+    std::atomic<bool> resumed{false};
+    aptHookCookie hook{};
+    aptHook(&hook, onAptEvent, &resumed);
+    InputManager input;
+    while (aptMainLoop() && !exit_) {
+        input.update();
+        if (input.pressed(Action::Exit)) break;
+
+        try {
+            if (screen_ == Screen::Reading) {
+                if (const auto choice = readerChoice(input)) {
+                    notice_ = nullptr;
+                    read(*choice);
+                    dirty_ = true;
+                }
+            } else if (screen_ == Screen::Home) {
+                const auto previous = selected_;
+                if (input.pressed(Action::Previous)) selected_ = 0;
+                if (input.pressed(Action::Next)) selected_ = 1;
+                dirty_ = dirty_ || previous != selected_;
+                const auto touch = input.touchPressed();
+                const auto touched = touch ? MenuView::homeHitTest(*touch) : std::nullopt;
+                if (touched || input.pressed(Action::Select)) {
+                    if (touched.value_or(selected_ != 0)) exit_ = true;
+                    else navigate(Screen::Library);
+                }
+            } else if (input.pressed(Action::Back)) {
+                back();
+            } else {
+                const auto size = list_.rows.size();
+                const auto previous = selected_;
+                if (input.pressed(Action::Previous) && selected_ > 0) --selected_;
+                if (input.pressed(Action::Next) && selected_ + 1 < size) ++selected_;
+                dirty_ = dirty_ || previous != selected_;
+                const auto touch = input.touchPressed();
+                const auto index = touch ? MenuView::listHitTest(*touch, selected_, size) : std::nullopt;
+                if (index || (size > 0 && input.pressed(Action::Select))) {
+                    if (index) selected_ = *index;
+                    notice_ = nullptr;
+                    dirty_ = true;
+                    activate();
+                } else if (screen_ == Screen::Bookmarks && size > 0 && input.pressed(Action::Remove)) {
+                    library_.removeBookmark(currentBook_, selected_);
+                    selected_ = size > 1 ? std::min(selected_, size - 2) : 0;
+                    updateList();
+                    persist();
+                    dirty_ = true;
+                }
+            }
+        } catch (const std::exception& error) {
+            report(error, screen_ == Screen::Reading ? "Could not load that chapter."
+                         : "Could not complete this action.");
+        }
+
+        if (saveAt_ && Clock::now() >= *saveAt_) persist();
+        dirty_ = resumed.exchange(false) || dirty_;
+        if (dirty_) dirty_ = !draw();
+        gspWaitForVBlank();
+    }
+    aptUnhook(&hook);
+    persist();
 }
 
 } // namespace
@@ -46,101 +432,12 @@ int run() {
         std::fprintf(stderr, "[Poket Reader] %s\n", error);
         return 1;
     }
-
-    char storageWarning[48]{};
-    const int storageError = prepareStorage();
-    if (storageError != 0) {
-        logError("Preparing SD storage", storageError);
-        std::snprintf(storageWarning, sizeof(storageWarning),
-                      "SD storage unavailable (error %d).", storageError);
-    }
-
-    std::atomic<bool> resumed{false};
-    aptHookCookie hook{};
-    aptHook(&hook, onAptEvent, &resumed);
-
-    InputManager input;
-    Screen screen = Screen::Home;
-    MenuChoice focus = MenuChoice::Primary;
-    std::unique_ptr<reader::Session> reading;
-    const auto bookPath = std::string(appDirectory) + "/read.epub";
-    const char* notice = nullptr;
-    bool dirty = true;
-    while (aptMainLoop()) {
-        input.update();
-        if (input.pressed(Action::Exit)) break;
-
-        if (reading) {
-            if (const auto activated = readerChoice(input)) {
-                notice = nullptr;
-                if (*activated == ReaderChoice::Back) {
-                    reading.reset();
-                } else {
-                    try {
-                        turn(*reading, *activated);
-                    } catch (const std::exception& error) {
-                        std::fprintf(stderr, "[Poket Reader] %s\n", error.what());
-                        notice = "Could not load that chapter.";
-                    }
-                }
-                dirty = true;
-            }
-        } else {
-            const MenuChoice previousFocus = focus;
-            if (input.pressed(Action::Previous)) {
-                focus = MenuChoice::Primary;
-            } else if (input.pressed(Action::Next)) {
-                focus = MenuChoice::Exit;
-            }
-            dirty = dirty || focus != previousFocus;
-
-            std::optional<MenuChoice> activated;
-            if (screen == Screen::Library && input.pressed(Action::Back)) {
-                activated = MenuChoice::Back;
-            } else if (const auto touch = input.touchPressed()) {
-                activated = MenuView::hitTest(screen, *touch);
-            } else if (input.pressed(Action::Select)) {
-                activated = focus;
-            }
-
-            if (activated == MenuChoice::Exit) break;
-            if (activated) {
-                notice = nullptr;
-                focus = MenuChoice::Primary;
-                dirty = true;
-                if (*activated == MenuChoice::Back) {
-                    screen = Screen::Home;
-                } else if (screen == Screen::Home) {
-                    screen = Screen::Library;
-                } else {
-                    struct stat entry {};
-                    if (::stat(bookPath.c_str(), &entry) != 0 || !S_ISREG(entry.st_mode)) {
-                        notice = "Copy read.epub to the app folder.";
-                    } else {
-                        try {
-                            reading = std::make_unique<reader::Session>(bookPath, MenuView::glyphAdvance);
-                        } catch (const std::exception& error) {
-                            std::fprintf(stderr, "[Poket Reader] %s\n", error.what());
-                            notice = "Could not open this EPUB.";
-                        }
-                    }
-                }
-            }
-        }
-
-        dirty = resumed.exchange(false) || dirty;
-        if (dirty) {
-            if (reading) {
-                dirty = !view.drawReader(*reading, notice);
-            } else {
-                const auto message = notice ? notice : storageError ? storageWarning : nullptr;
-                dirty = !view.draw(screen, focus, message);
-            }
-        }
-        gspWaitForVBlank();
-    }
-
-    aptUnhook(&hook);
+    const auto storage = std::string(appDirectory) + "/data";
+    int storageError = prepareStorage();
+    if (!storageError) storageError = ensureDirectory(storage.c_str());
+    if (storageError) logError("Preparing SD storage", storageError);
+    Application app(view, storage, storageError);
+    app.loop();
     return 0;
 }
 

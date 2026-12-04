@@ -26,12 +26,19 @@ struct Rect {
 const Theme theme;
 constexpr Rect primaryButton{24, 85, 272, 44};
 constexpr Rect exitButton{24, 139, 272, 44};
-constexpr Rect libraryBack{240, 10, 56, 40};
-constexpr Rect readerPreviousPage{24, 55, 128, 39};
-constexpr Rect readerNextPage{168, 55, 128, 39};
-constexpr Rect readerPreviousChapter{24, 103, 128, 39};
-constexpr Rect readerNextChapter{168, 103, 128, 39};
-constexpr Rect readerBack{24, 151, 272, 39};
+constexpr Rect readerPreviousPage{24, 43, 128, 35};
+constexpr Rect readerNextPage{168, 43, 128, 35};
+constexpr Rect readerPreviousChapter{24, 84, 128, 35};
+constexpr Rect readerNextChapter{168, 84, 128, 35};
+constexpr Rect readerAddBookmark{24, 125, 128, 35};
+constexpr Rect readerBookmarks{168, 125, 128, 35};
+constexpr Rect readerBack{24, 166, 272, 35};
+constexpr std::size_t listRows = 4;
+constexpr unsigned coverSize = 128;
+
+Rect rowBounds(std::size_t row) {
+    return {16, 40 + static_cast<int>(row) * 39, 288, 36};
+}
 
 void fill(Rect rect, u32 color) {
     C2D_DrawRectSolid(rect.x, rect.y, 0, rect.width, rect.height, color);
@@ -72,6 +79,7 @@ MenuView::MenuView() {
 
 MenuView::~MenuView() {
     if (c3dReady_) C3D_FrameSync();
+    if (hasCoverTexture_) C3D_TexDelete(&coverTexture_);
     if (textBuffer_) C2D_TextBufDelete(textBuffer_);
     if (bottom_) C3D_RenderTargetDelete(bottom_);
     if (top_) C3D_RenderTargetDelete(top_);
@@ -80,10 +88,17 @@ MenuView::~MenuView() {
     gfxExit();
 }
 
-std::optional<MenuChoice> MenuView::hitTest(Screen screen, touchPosition touch) {
-    if (screen == Screen::Library && libraryBack.contains(touch)) return MenuChoice::Back;
-    if (primaryButton.contains(touch)) return MenuChoice::Primary;
-    if (exitButton.contains(touch)) return MenuChoice::Exit;
+std::optional<bool> MenuView::homeHitTest(touchPosition touch) {
+    if (primaryButton.contains(touch)) return false;
+    if (exitButton.contains(touch)) return true;
+    return std::nullopt;
+}
+
+std::optional<std::size_t> MenuView::listHitTest(touchPosition touch, std::size_t selected, std::size_t size) {
+    const auto first = selected / listRows * listRows;
+    for (std::size_t row = 0; row < listRows && first + row < size; ++row) {
+        if (rowBounds(row).contains(touch)) return first + row;
+    }
     return std::nullopt;
 }
 
@@ -92,6 +107,8 @@ std::optional<ReaderChoice> MenuView::readerHitTest(touchPosition touch) {
     if (readerNextPage.contains(touch)) return ReaderChoice::NextPage;
     if (readerPreviousChapter.contains(touch)) return ReaderChoice::PreviousChapter;
     if (readerNextChapter.contains(touch)) return ReaderChoice::NextChapter;
+    if (readerAddBookmark.contains(touch)) return ReaderChoice::AddBookmark;
+    if (readerBookmarks.contains(touch)) return ReaderChoice::Bookmarks;
     if (readerBack.contains(touch)) return ReaderChoice::Back;
     return std::nullopt;
 }
@@ -120,58 +137,112 @@ void MenuView::text(const char* label, float x, float y, float scale, u32 color,
     C2D_DrawText(&glyphs, C2D_WithColor, x, y, 0, scale, scale, color);
 }
 
-void MenuView::button(MenuChoice choice, MenuChoice focus, const char* label) {
-    const Rect bounds = choice == MenuChoice::Primary ? primaryButton : exitButton;
-    const bool selected = choice == focus;
-    fill(bounds, selected ? theme.olive : theme.line);
-    fill({bounds.x + 1, bounds.y + 1, bounds.width - 2, bounds.height - 2},
-         selected ? theme.olive : theme.surface);
-    text(label, bounds.x, bounds.y + 11, 0.62f, selected ? theme.paper : theme.ink,
-         bounds.width);
-}
-
-void MenuView::drawTop(Screen screen) {
+bool MenuView::drawHome(bool exitFocused, const char* notice) {
+    if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
+    C2D_TextBufClear(textBuffer_);
     C2D_TargetClear(top_, theme.paper);
     C2D_SceneBegin(top_);
     fill({0, 0, 400, 8}, theme.olive);
     fill({32, 198, 336, 1}, theme.line);
     drawBook(168, 49);
 
-    if (screen == Screen::Home) {
-        text("POKET READER", 0, 111, 1.05f, theme.ink, 400);
-        text("Your library in your pocket.", 0, 151, 0.62f, theme.muted, 400);
-    } else {
-        text("Library", 0, 111, 1.05f, theme.ink, 400);
-        text("Place read.epub next to Poket Reader on the SD card.", 0, 151, 0.44f, theme.muted, 400);
-    }
+    text("POKET READER", 0, 111, 1.05f, theme.ink, 400);
+    text("Your library in your pocket.", 0, 151, 0.62f, theme.muted, 400);
     text("Version 0.0.1", 0, 208, 0.44f, theme.muted, 400);
-}
 
-void MenuView::drawBottom(Screen screen, MenuChoice focus, const char* notice) {
     C2D_TargetClear(bottom_, theme.surface);
     C2D_SceneBegin(bottom_);
     fill({0, 0, 320, 62}, theme.paper);
     fill({0, 62, 320, 1}, theme.line);
-    text(screen == Screen::Home ? "Welcome to Poket Reader!" : "Library",
-         24, 20, 0.69f, theme.ink);
-    if (screen == Screen::Library) {
-        fill(libraryBack, theme.surface);
-        text("Back", libraryBack.x, libraryBack.y + 10, 0.53f, theme.ink, libraryBack.width);
-    }
-    button(MenuChoice::Primary, focus, screen == Screen::Home ? "Open library" : "Open read.epub");
-    button(MenuChoice::Exit, focus, "Exit");
+    text("Welcome to Poket Reader!", 24, 20, 0.69f, theme.ink);
+    const auto button = [this](Rect bounds, bool selected, const char* label) {
+        fill(bounds, selected ? theme.olive : theme.line);
+        text(label, bounds.x, bounds.y + 11, 0.62f, selected ? theme.paper : theme.ink, bounds.width);
+    };
+    button(primaryButton, !exitFocused, "Open library");
+    button(exitButton, exitFocused, "Exit");
     if (notice) {
-        text(notice, 24, 188, 0.48f, theme.warning);
+        text(notice, 24, 188, 0.48f, theme.warning, 0, 272);
     }
-    text(screen == Screen::Home ? "A  Select     START  Exit" : "A  Select     B  Back     START  Exit",
-         0, 216, 0.44f, theme.muted, 320);
+    text("A  Select     START  Exit", 0, 216, 0.44f, theme.muted, 320);
+    C3D_FrameEnd(0);
+    return true;
 }
 
-bool MenuView::draw(Screen screen, MenuChoice focus, const char* notice) {
+void MenuView::setCover(const std::optional<Cover>& cover) {
+    showCover_ = false;
+    if (!cover) return;
+    C3D_FrameSync();
+    if (!hasCoverTexture_) {
+        hasCoverTexture_ = C3D_TexInit(&coverTexture_, coverSize, coverSize, GPU_RGB565);
+        if (!hasCoverTexture_) return;
+        C3D_TexSetFilter(&coverTexture_, GPU_LINEAR, GPU_LINEAR);
+    }
+    auto* pixels = static_cast<u16*>(coverTexture_.data);
+    // PICA200 texture memory uses 8x8 tiles with Morton order inside each tile.
+    for (unsigned y = 0; y < coverSize; ++y) {
+        for (unsigned x = 0; x < coverSize; ++x) {
+            unsigned address = ((y / 8) * (coverSize / 8) + x / 8) * 64;
+            for (unsigned bit = 0; bit < 3; ++bit) {
+                address |= ((x >> bit) & 1) << (2 * bit);
+                address |= ((y >> bit) & 1) << (2 * bit + 1);
+            }
+            const auto sx = x < cover->width ? x : cover->width - 1;
+            const auto sy = y < cover->height ? y : cover->height - 1;
+            pixels[address] = cover->pixels[sy * cover->width + sx];
+        }
+    }
+    C3D_TexFlush(&coverTexture_);
+    coverRegion_ = {static_cast<u16>(cover->width), static_cast<u16>(cover->height),
+                    0, 1, cover->width / static_cast<float>(coverSize),
+                    1 - cover->height / static_cast<float>(coverSize)};
+    showCover_ = true;
+}
+
+void MenuView::drawCover() {
+    if (!showCover_) {
+        drawBook(295, 85);
+        return;
+    }
+    const C2D_Image image{&coverTexture_, &coverRegion_};
+    C2D_DrawImageAt(image, 327 - coverRegion_.width / 2.0f, 110 - coverRegion_.height / 2.0f, 0);
+}
+
+bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* notice) {
     if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
     C2D_TextBufClear(textBuffer_);
-    drawTop(screen);
-    drawBottom(screen, focus, notice);
+    C2D_TargetClear(top_, theme.paper);
+    C2D_SceneBegin(top_);
+    fill({0, 0, 400, 8}, theme.olive);
+    const float width = page.showCover ? 226 : 352;
+    text(page.title.c_str(), 24, 70, 0.9f, theme.ink, 0, width);
+    text(page.subtitle.c_str(), 24, 115, 0.55f, theme.muted, 0, width);
+    if (page.showCover) drawCover();
+
+    C2D_TargetClear(bottom_, theme.surface);
+    C2D_SceneBegin(bottom_);
+    const bool severalPages = page.rows.size() > listRows;
+    text(page.title.c_str(), 16, 10, 0.60f, theme.ink, 0, severalPages ? 215 : 288);
+    if (severalPages) {
+        const auto counter = std::to_string(selected + 1) + "/" + std::to_string(page.rows.size());
+        text(counter.c_str(), 239, 13, 0.43f, theme.muted, 65, 65);
+    }
+    const auto first = selected / listRows * listRows;
+    for (std::size_t row = 0; row < listRows && first + row < page.rows.size(); ++row) {
+        const auto index = first + row;
+        const auto bounds = rowBounds(row);
+        const bool focused = index == selected;
+        fill(bounds, focused ? theme.olive : theme.paper);
+        const auto& value = page.rows[index];
+        const auto ink = focused ? theme.paper : theme.ink;
+        const int labelY = bounds.y + (value.detail.empty() ? 9 : 2);
+        text(value.label.c_str(), bounds.x + 8, labelY, 0.54f, ink, 0, bounds.width - 16);
+        if (!value.detail.empty()) {
+            text(value.detail.c_str(), bounds.x + 8, bounds.y + 19, 0.40f,
+                 focused ? theme.paper : theme.muted, 0, bounds.width - 16);
+        }
+    }
+    text(notice ? notice : page.hint, 16, 215, 0.44f, notice ? theme.warning : theme.muted, 0, 288);
     C3D_FrameEnd(0);
     return true;
 }
@@ -233,6 +304,8 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
     control(readerNextPage, "R  Next page", hasNextChapter || session.pageIndex() + 1 < session.pageCount());
     control(readerPreviousChapter, "Previous chapter", hasPreviousChapter);
     control(readerNextChapter, "Next chapter", hasNextChapter);
+    control(readerAddBookmark, "SELECT  Add mark", true);
+    control(readerBookmarks, "Y  Bookmarks", true);
     control(readerBack, "B  Back to library", true);
     text(notice ? notice : "D-pad Left/Right  Chapter     START  Exit",
          0, 206, 0.42f, notice ? theme.warning : theme.muted, 320);

@@ -2,7 +2,7 @@
 
 Your library in your pocket.
 
-Poket Reader es un proyecto de lector EPUB para Nintendo 3DS. La versión 0.0.1 permite leer un EPUB local con paginación y navegación entre capítulos.
+Poket Reader es un proyecto de lector EPUB para Nintendo 3DS. La versión 0.0.1 incluye una biblioteca local con portadas, progreso, marcadores y navegación entre páginas y capítulos.
 
 ## Compilar en Windows
 
@@ -29,7 +29,7 @@ El Makefile usa las reglas oficiales de devkitPro, C++17 y la arquitectura ARMv6
 
 `poket::epub::Book` abre EPUB 2 y EPUB 3 reajustables sin DRM. Expone los metadatos, la portada, el manifiesto, el orden de lectura y el índice NCX o EPUB Navigation Document. `readChapter()` procesa un capítulo bajo demanda y entrega bloques con encabezados, texto UTF-8, estilos de negrita y cursiva, saltos, anclas y referencias a imágenes.
 
-El subconjunto XHTML admite párrafos, encabezados `h1` a `h6`, contenedores de bloque básicos, `b`, `strong`, `i`, `em`, `br` e `img`. Las entidades XML predefinidas y numéricas se resuelven sin cargar DTD. CSS, scripts, SVG, MathML, recursos remotos, `xml:base` y capítulos con distribución fija quedan fuera del alcance. `readImage()` devuelve los bytes de un PNG o JPEG del manifiesto para una futura etapa de decodificación y validación de dimensiones.
+El subconjunto XHTML admite párrafos, encabezados `h1` a `h6`, contenedores de bloque básicos, `b`, `strong`, `i`, `em`, `br` e `img`. Las entidades XML predefinidas y numéricas se resuelven sin cargar DTD. CSS, scripts, SVG, MathML, recursos remotos, `xml:base` y capítulos con distribución fija quedan fuera del alcance. `readImage()` devuelve los bytes de un PNG o JPEG del manifiesto.
 
 El lector trabaja dentro del ZIP, con comprobación CRC y límites de 4.096 entradas, 512 KiB por documento XML, 48 niveles y 12.000 nodos XML, y 2 MiB por imagen. Resuelve las rutas dentro del archivo y rechaza referencias que salgan de su raíz. Los EPUB con recursos cifrados u ofuscados se rechazan.
 
@@ -37,9 +37,16 @@ El paquete [3ds-zlib de devkitPro](https://github.com/devkitPro/pacman-packages/
 
 ## Lectura
 
-El motor mide los glifos de la fuente del sistema, ajusta por palabras y pagina el capítulo activo. Las palabras más anchas que la caja de texto se pueden dividir en límites de código UTF-8. Cada página conserva su ubicación de origen dentro del capítulo para poder usarla cuando se incorpore el guardado del progreso. El formato incluye encabezados, negritas, cursivas y saltos. Las imágenes aparecen como `[Image]` hasta que se integre la decodificación.
+El motor mide los glifos de la fuente del sistema, ajusta por palabras y pagina el capítulo activo. Las palabras más anchas que la caja de texto se pueden dividir en límites de código UTF-8. El formato incluye encabezados, negritas, cursivas y saltos. Las imágenes dentro del capítulo aparecen como `[Image]`.
 
-La entrada de esta fase es `sdmc:/3ds/poket-reader/read.epub`. Abre **Library** y selecciona **Open read.epub**. El libro se carga desde la SD y las páginas se mantienen en memoria por capítulo. Al volver a abrirlo se empieza en el primer capítulo.
+## Biblioteca y almacenamiento
+
+- En **Library → Browse SD card**, explora las carpetas y selecciona un EPUB para añadirlo. La ficha muestra el título, el autor, la portada disponible y el progreso. **Open read.epub** sigue abriendo `sdmc:/3ds/poket-reader/read.epub`.
+- Los libros abiertos se ordenan del más reciente al más antiguo. El progreso se guarda después de unos segundos sin cambiar de página y al volver a la biblioteca o salir. Se restaura por ruta de capítulo y posición de contenido. El porcentaje es una estimación basada en el capítulo y la página actuales.
+- En el lector, **SELECT** guarda un marcador y **Y** abre la lista. **A** salta a la ubicación y **X** quita el marcador seleccionado. Las dos acciones de lectura también están disponibles en la pantalla táctil.
+- **Remove from library** pide confirmación, quita la ficha y sus datos asociados, y conserva el EPUB en su carpeta original.
+- El estado se guarda en `sdmc:/3ds/poket-reader/data/library.xml`. La biblioteca reutiliza pugixml para validar las copias al abrirlas. Para guardar, escribe una copia temporal completa y conserva la versión anterior como respaldo. Admite hasta 128 libros y 16 marcadores por libro.
+- Las fichas muestran portadas PNG y JPEG de hasta 2 MiB, 4.096 píxeles por eje y 3.145.728 píxeles en total. Se reducen a un máximo de 96 × 128 antes de subirlas a la GPU. La decodificación usa [stb_image](https://github.com/nothings/stb/blob/f58f558c120e9b32c217290b80bad1a0729fbb2c/stb_image.h), con la licencia MIT incluida en el propio archivo.
 
 ## Prueba de escritorio
 
@@ -62,6 +69,15 @@ c++ -std=c++17 -Wall -Wextra -DPUGIXML_NO_XPATH -Iinclude -Ivendor/pugixml \
 ./build/reader-test build/epub-fixtures
 ```
 
+Para comprobar el explorador, las portadas, la reanudación y la recuperación de la biblioteca:
+
+```sh
+c++ -std=c++17 -Wall -Wextra -DPUGIXML_NO_XPATH -Iinclude -Ivendor/pugixml -Ivendor/stb \
+    source/library/*.cpp source/reader/*.cpp source/epub/*.cpp vendor/pugixml/pugixml.cpp \
+    tests/unit/library_test.cpp -lminizip -lz -o build/library-test
+./build/library-test build/epub-fixtures
+```
+
 Para probar también el módulo de archivos:
 
 ```sh
@@ -78,7 +94,7 @@ La prueba comprueba la creación de un directorio, el arranque repetido, el conf
 
 1. Copia `poket-reader.3dsx` a `/3ds/poket-reader/poket-reader.3dsx` en la tarjeta SD.
 2. Abre Poket Reader desde Homebrew Launcher. Comprueba que la pantalla superior muestre el nombre, el eslogan y `Version 0.0.1`, y que la inferior muestre el menú.
-3. Copia un EPUB compatible en la misma carpeta de la SD como `read.epub`. Puedes usar `build/epub-fixtures/reader.epub`, generado por el comando de pruebas.
-4. Selecciona **Open library** y luego **Open read.epub**. Comprueba que la pantalla superior muestre el texto y el contador de capítulo y página.
-5. Usa **L/R** o los botones táctiles para cambiar de página. Usa **←/→** o los botones de capítulo para saltar directamente. Comprueba que avanzar desde la última página pase al siguiente capítulo y que retroceder vuelva a la última página del anterior.
-6. Suspende y reanuda durante la lectura si el modelo lo permite. Comprueba que reaparezca la misma página. Usa **B** para regresar a la biblioteca y **START** para salir.
+3. Copia `build/epub-fixtures/reader.epub`, generado por el comando de pruebas, a una carpeta de la SD. Navega hasta él con **Library → Browse SD card** y selecciónalo. Comprueba que la ficha muestre una portada crema con borde superior e izquierdo verdes.
+4. Abre el libro y cambia de página con **L/R** o con los botones táctiles. Guarda un marcador con **SELECT**. Usa **Y** para abrir la lista y volver a ese punto.
+5. Sal con **START**. Vuelve a abrir Poket Reader, selecciona el libro al principio de la lista y comprueba que **Resume reading** restaure la posición.
+6. En la ficha, elige **Remove from library** y confirma la acción. Comprueba que el libro desaparezca de la biblioteca y siga disponible en **Browse SD card**.

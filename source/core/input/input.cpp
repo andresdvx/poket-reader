@@ -20,6 +20,9 @@ bool InputManager::pressed(Action action) const {
         case Action::NextPage: return (pressed_ & bindings_.nextPage) != 0;
         case Action::PreviousChapter: return (pressed_ & bindings_.previousChapter) != 0;
         case Action::NextChapter: return (pressed_ & bindings_.nextChapter) != 0;
+        case Action::AddBookmark: return (pressed_ & bindings_.addBookmark) != 0;
+        case Action::Bookmarks: return (pressed_ & bindings_.bookmarks) != 0;
+        case Action::Remove: return (pressed_ & bindings_.remove) != 0;
     }
     return false;
 }

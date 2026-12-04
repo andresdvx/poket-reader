@@ -11,6 +11,11 @@ struct Position {
     std::size_t byte = 0;
 };
 
+struct Location {
+    std::string chapter;
+    Position position;
+};
+
 struct Fragment {
     std::string text;
     float x;
@@ -48,6 +53,9 @@ public:
     std::size_t pageCount() const { return pages_.size(); }
     std::size_t chapterIndex() const { return chapterIndex_; }
     std::size_t chapterCount() const { return book_.spine().size(); }
+    const epub::Metadata& metadata() const { return book_.metadata(); }
+    Location location() const;
+    bool seek(const Location& location);
 
     bool previousPage();
     bool nextPage();

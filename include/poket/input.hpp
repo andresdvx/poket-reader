@@ -15,10 +15,14 @@ struct ButtonBindings {
     u32 nextPage = KEY_R;
     u32 previousChapter = KEY_DLEFT;
     u32 nextChapter = KEY_DRIGHT;
+    u32 addBookmark = KEY_SELECT;
+    u32 bookmarks = KEY_Y;
+    u32 remove = KEY_X;
 };
 
 enum class Action {
-    Select, Back, Exit, Previous, Next, PreviousPage, NextPage, PreviousChapter, NextChapter
+    Select, Back, Exit, Previous, Next, PreviousPage, NextPage, PreviousChapter, NextChapter,
+    AddBookmark, Bookmarks, Remove
 };
 
 class InputManager {

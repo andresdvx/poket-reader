@@ -1,0 +1,52 @@
+#pragma once
+
+#include <poket/reader.hpp>
+#include <cstdint>
+#include <optional>
+
+namespace poket {
+
+struct LibraryBook {
+    std::string path;
+    std::string title;
+    std::string author;
+    std::optional<reader::Location> progress;
+    unsigned percent = 0;
+    std::uint64_t recent = 0;
+    std::vector<reader::Location> bookmarks;
+};
+
+class Library {
+public:
+    explicit Library(std::string directory);
+    const std::vector<LibraryBook>& books() const { return books_; }
+    std::optional<std::size_t> find(const std::string& path) const;
+    std::size_t add(const std::string& path, const epub::Metadata& metadata);
+    void remove(std::size_t index);
+    void opened(std::size_t index);
+    void record(std::size_t index, reader::Location location, unsigned percent);
+    bool addBookmark(std::size_t index, reader::Location location);
+    void removeBookmark(std::size_t index, std::size_t bookmark);
+    bool save();
+    bool recovered() const { return recovered_; }
+
+private:
+    std::string file_;
+    std::vector<LibraryBook> books_;
+    std::uint64_t latest_ = 0;
+    bool primaryValid_ = false;
+    bool recovered_ = false;
+    bool dirty_ = false;
+};
+
+struct BrowserEntry {
+    std::string name;
+    std::string path;
+    bool directory;
+};
+
+std::vector<BrowserEntry> browse(const std::string& path);
+std::string browserParent(const std::string& path);
+std::string shortenUtf8(const std::string& text, std::size_t maxBytes);
+
+} // namespace poket

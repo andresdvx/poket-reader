@@ -4,6 +4,14 @@ Your library in your pocket.
 
 Poket Reader es un lector EPUB sin conexión para Nintendo 3DS. Abre EPUB 2 y 3 reajustables sin DRM y guarda tu biblioteca, progreso, marcadores y ajustes en la tarjeta SD.
 
+## Así se ve en Nintendo 3DS
+
+Recreaciones basadas en fotos de Poket Reader funcionando en una Nintendo 3DS.
+
+| Bienvenida | Ficha del libro | Lectura |
+| :---: | :---: | :---: |
+| [<img src="docs/images/poket-reader-welcome.png" width="270" alt="Nintendo 3DS roja con la bienvenida y el botón Open library">](docs/images/poket-reader-welcome.png) | [<img src="docs/images/poket-reader-book.png" width="270" alt="Ficha de El principito con autor, portada y botón Start reading">](docs/images/poket-reader-book.png) | [<img src="docs/images/poket-reader-reading.png" width="270" alt="Página ilustrada arriba y controles de lectura abajo">](docs/images/poket-reader-reading.png) |
+
 ## Instalar con el QR de FBI
 
 En una consola con **Luma3DS y FBI**, conéctate a Internet, abre **FBI → Remote Install → Scan QR Code**, escanea el código y confirma la instalación. Después abre **Poket Reader** desde el menú HOME.
@@ -14,10 +22,10 @@ El QR apunta al [CIA de la release v0.1.2](https://github.com/andresdvx/poket-re
 
 ## Copiar y abrir un EPUB
 
-1. Apaga la consola, conecta la tarjeta SD al ordenador y crea una carpeta como `/books/` en la raíz.
-2. Copia tus archivos `.epub` a esa carpeta. El ZIP de Homebrew Launcher incluye un libro de ejemplo en `examples/reader.epub`.
-3. Vuelve a insertar la SD, enciende la consola y abre **Poket Reader → Open library → Browse SD card**.
-4. Entra en **books**, selecciona un EPUB y elige **Start reading**. Al volver al libro, **Resume reading** recupera tu posición.
+1. Apaga la 3DS, conecta la SD al ordenador y crea la carpeta `books` en la raíz de la tarjeta.
+2. Copia un archivo `.epub` a esa carpeta. Por ejemplo, extrae `examples/reader.epub` del ZIP de la release y cópialo a `SD:/books/reader.epub`.
+3. Expulsa la SD del ordenador, vuelve a insertarla en la consola y abre **Poket Reader → Open library → Browse SD card**.
+4. Entra en **books** y selecciona el EPUB para añadirlo a la biblioteca. En la ficha, pulsa **Start reading**. Al abrirlo de nuevo, **Resume reading** recupera tu posición.
 
 El explorador puede abrir libros de otras carpetas de la SD. La biblioteca registra el archivo en su ubicación original, así que conserva el EPUB allí para volver a abrirlo.
 

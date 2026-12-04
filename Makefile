@@ -6,11 +6,11 @@ endif
 
 APP_TITLE := Poket Reader
 APP_DESCRIPTION := Your library in your pocket.
-APP_AUTHOR := Poket Reader contributors
+APP_AUTHOR := @andressdvx
 include $(DEVKITARM)/3ds_rules
 
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
-CPPFLAGS := -D__3DS__ -I$(CTRULIB)/include
+CPPFLAGS := -D__3DS__ -I../include -I$(CTRULIB)/include
 CXXFLAGS := $(ARCH) -std=c++17 -O2 -g -Wall -Wextra -mword-relocations -ffunction-sections
 LDFLAGS := $(ARCH) -specs=3dsx.specs -g
 LIBPATHS := -L$(CTRULIB)/lib
@@ -33,9 +33,9 @@ clean:
 
 else
 
-VPATH := ../source
+VPATH := ../source ../source/core/application ../source/core/filesystem ../source/core/input ../source/core/logging
 DEPSDIR := .
-OFILES := main.o
+OFILES := main.o application.o filesystem.o input.o logger.o
 _3DSXFLAGS := --smdh=../poket-reader.smdh
 
 .PHONY: all
@@ -44,8 +44,8 @@ all: ../poket-reader.3dsx
 
 ../poket-reader.3dsx: ../poket-reader.elf ../poket-reader.smdh
 ../poket-reader.elf: $(OFILES) ../Makefile
-main.o: ../Makefile
+$(OFILES): ../Makefile
 
--include main.d
+-include $(OFILES:.o=.d)
 
 endif

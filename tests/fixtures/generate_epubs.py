@@ -5,7 +5,7 @@ import struct
 import sys
 import zlib
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 
 CONTAINER = """<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"
@@ -76,12 +76,18 @@ def write_book(path, version="3.0", failure=None, reader_sample=False):
  <spine{toc_attribute}><itemref idref="chapter"/>{second_ref if reader_sample else ""}</spine>
  </package>"""
     with ZipFile(path, "w", ZIP_DEFLATED) as archive:
-        archive.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
-        archive.writestr("META-INF/container.xml", CONTAINER)
-        archive.writestr("OPS/package.opf", "<package>" if failure == "invalid-xml" else package)
+        def put(name, data, compression=ZIP_DEFLATED):
+            archive.writestr(ZipInfo(name), data, compress_type=compression)
+
+        put("mimetype", "application/epub+zip", ZIP_STORED)
+        put("META-INF/container.xml", CONTAINER)
+        put("OPS/package.opf", "<package>" if failure == "invalid-xml" else package)
         if failure == "encrypted":
-            archive.writestr("META-INF/encryption.xml", "<encryption/>")
-        archive.writestr("OPS/nav.xhtml" if epub3 else "OPS/navigation/toc.ncx", NAV if epub3 else NCX)
+            put("META-INF/encryption.xml", "<encryption/>")
+        nav = NAV
+        if reader_sample:
+            nav = nav.replace("</ol></li></ol>", '</ol></li><li><a href="text/second.xhtml#inicio">Segundo capítulo</a></li></ol>')
+        put("OPS/nav.xhtml" if epub3 else "OPS/navigation/toc.ncx", nav if epub3 else NCX)
         chapter = " " * (512 * 1024 + 1) if failure == "oversized" else CHAPTER
         if reader_sample:
             paragraphs = (
@@ -89,11 +95,11 @@ def write_book(path, version="3.0", failure=None, reader_sample=False):
                 "y continuó por el sendero hasta que aparecieron las luces del pueblo.</p>"
             ) * 16
             chapter = chapter.replace("</body>", paragraphs + "</body>")
-        archive.writestr("OPS/text/un capítulo.xhtml", chapter)
+        put("OPS/text/un capítulo.xhtml", chapter)
         if reader_sample:
             second = "<html>" if failure == "bad-second" else CHAPTER.replace("Café &amp; té", "Capítulo dos")
-            archive.writestr("OPS/text/second.xhtml", second)
-        archive.writestr("OPS/art/cover.png", sample_cover() if reader_sample else PNG)
+            put("OPS/text/second.xhtml", second)
+        put("OPS/art/cover.png", sample_cover() if reader_sample else PNG)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,11 @@
 
 Your library in your pocket.
 
-Poket Reader es un proyecto de lector EPUB para Nintendo 3DS. La versión 0.0.1 incluye biblioteca local, progreso, marcadores y ajustes de lectura.
+Poket Reader 0.1.0 es un lector EPUB para Nintendo 3DS con biblioteca local, progreso, marcadores, índice y ajustes de lectura. El código del proyecto se distribuye bajo la [licencia MIT](LICENSE). Las dependencias se detallan en [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Instalar
+
+Extrae la carpeta `3ds` del paquete de instalación en la raíz de la SD y abre Poket Reader desde Homebrew Launcher. Si actualizas una instalación existente, conserva `/3ds/poket-reader/data/` para mantener tu biblioteca. Consulta [los controles y el EPUB de ejemplo](docs/INSTALL.md).
 
 ## Compilar en Windows
 
@@ -16,7 +20,7 @@ make
 
 Si clonaste el proyecto en otro lugar, usa la ruta de tu copia. `make` genera `poket-reader.3dsx` en la raíz y `make clean` elimina los archivos de compilación.
 
-El Makefile usa las reglas oficiales de devkitPro, C++17 y la arquitectura ARMv6K de la familia Nintendo 3DS. Usa `mkbcfnt` para convertir la fuente serif y la incluye junto con su licencia dentro del RomFS del `.3dsx`.
+El Makefile usa las reglas oficiales de devkitPro, C++17 y la arquitectura ARMv6K de la familia Nintendo 3DS. Usa `mkbcfnt` para convertir la fuente serif e inicializa sus métricas por defecto con las del glifo de reemplazo. Incluye la fuente y su licencia en el RomFS del `.3dsx`.
 
 ## Núcleo de la aplicación
 
@@ -37,7 +41,9 @@ El paquete [3ds-zlib de devkitPro](https://github.com/devkitPro/pacman-packages/
 
 ## Lectura
 
-El motor mide los glifos de la fuente del sistema, ajusta por palabras y pagina el capítulo activo. Las palabras más anchas que la caja de texto se pueden dividir en límites de código UTF-8. El formato incluye encabezados, negritas, cursivas y saltos. Las imágenes dentro del capítulo aparecen como `[Image]`.
+El motor mide glifos, ajusta por palabras y pagina el capítulo activo. Las palabras más anchas que la caja de texto se pueden dividir en límites de código UTF-8. El formato incluye encabezados, negritas, cursivas y saltos. Las ilustraciones PNG y JPEG se redimensionan a la página. Solo se decodifica la ilustración visible y se reutiliza su textura al redibujar. Se limita cada asignación interna del decodificador a 16 MiB. Si un recurso excede esos límites o está dañado, se muestra `Image unavailable`.
+
+Durante la lectura, **A** abre el índice del EPUB si está disponible. Selecciona una entrada para saltar al capítulo o al pasaje correspondiente.
 
 ## Biblioteca y almacenamiento
 
@@ -62,7 +68,7 @@ La serif se genera con un subconjunto de [Tinos Regular](https://github.com/goog
 
 ## Prueba de escritorio
 
-En un entorno POSIX con C++17, Python 3, zlib y minizip para escritorio, ejecuta desde la raíz:
+En un entorno POSIX con C++17, Python 3, zlib y minizip para escritorio, ejecuta `sh scripts/test_host.sh` para correr todas las pruebas. Usa `SANITIZE=1 sh scripts/test_host.sh` para activar AddressSanitizer y UndefinedBehaviorSanitizer. También puedes compilar las suites de forma individual:
 
 ```sh
 python3 tests/fixtures/generate_epubs.py build/epub-fixtures
@@ -105,9 +111,15 @@ La prueba comprueba la creación de un directorio, el arranque repetido, el conf
 ## Probar en Nintendo 3DS
 
 1. Copia `poket-reader.3dsx` a `/3ds/poket-reader/poket-reader.3dsx` en la tarjeta SD.
-2. Abre Poket Reader desde Homebrew Launcher. Comprueba que la pantalla superior muestre el nombre, el eslogan y `Version 0.0.1`, y que la inferior muestre el menú.
+2. Abre Poket Reader desde Homebrew Launcher. Comprueba que la pantalla superior muestre el nombre, el eslogan y `Version 0.1.0`, y que la inferior muestre el menú.
 3. Copia `build/epub-fixtures/reader.epub`, generado por el comando de pruebas, a una carpeta de la SD. Navega hasta él con **Library → Browse SD card** y selecciónalo. Comprueba que la ficha muestre una portada crema con borde superior e izquierdo verdes.
 4. Abre el libro y cambia de página con **L/R** o con los botones táctiles. Guarda un marcador con **SELECT**. Usa **Y** para abrir la lista y volver a ese punto.
 5. Sal con **START**. Vuelve a abrir Poket Reader, selecciona el libro al principio de la lista y comprueba que **Resume reading** restaure la posición.
 6. En la ficha, elige **Remove from library** y confirma la acción. Comprueba que el libro desaparezca de la biblioteca y siga disponible en **Browse SD card**.
 7. Durante la lectura, pulsa **X**. Cambia el tema, la fuente, el tamaño, los márgenes y el interlineado. Vuelve con **B** y comprueba que el pasaje anterior siga visible. Reinicia la aplicación y confirma que los ajustes se conservaron.
+
+Consulta la [matriz de pruebas en hardware](docs/HARDWARE_TESTS.md) para completar la verificación de esta versión y medir el rendimiento en consola.
+
+## Empaquetar una versión
+
+Ejecuta `make` en devkitPro y luego `python scripts/package_release.py` desde la raíz del proyecto. El script genera el ZIP de instalación, el ZIP de código fuente y `SHA256SUMS.txt` en `build/release/`. El paquete de instalación incluye las licencias, la guía y un EPUB de ejemplo.

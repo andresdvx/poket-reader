@@ -14,5 +14,6 @@ struct Cover {
 };
 
 std::optional<Cover> decodeCover(std::string_view bytes);
+std::optional<Cover> decodeIllustration(std::string_view bytes, unsigned maxHeight);
 
 } // namespace poket

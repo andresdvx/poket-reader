@@ -1,8 +1,26 @@
 #include <poket/cover.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 #include <memory>
 
+namespace {
+
+constexpr std::size_t imageAllocationLimit = 16 * 1024 * 1024;
+
+void* allocateImage(std::size_t size) {
+    return size <= imageAllocationLimit ? std::malloc(size) : nullptr;
+}
+
+void* resizeImage(void* pointer, std::size_t size) {
+    return size <= imageAllocationLimit ? std::realloc(pointer, size) : nullptr;
+}
+
+} // namespace
+
+#define STBI_MALLOC(size) allocateImage(size)
+#define STBI_REALLOC(pointer, size) resizeImage(pointer, size)
+#define STBI_FREE(pointer) std::free(pointer)
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
 #define STBI_NO_HDR
@@ -14,8 +32,9 @@
 #include <stb_image.h>
 
 namespace poket {
+namespace {
 
-std::optional<Cover> decodeCover(std::string_view bytes) {
+std::optional<Cover> decode(std::string_view bytes, unsigned maxWidth, unsigned maxHeight) {
     if (bytes.empty() || bytes.size() > 2 * 1024 * 1024) return std::nullopt;
     const auto* buffer = reinterpret_cast<const stbi_uc*>(bytes.data());
     const auto length = static_cast<int>(bytes.size());
@@ -30,7 +49,8 @@ std::optional<Cover> decodeCover(std::string_view bytes) {
         stbi_load_from_memory(buffer, length, &width, &height, &channels, STBI_rgb_alpha),
         stbi_image_free);
     if (!image) return std::nullopt;
-    const auto scale = std::min({1.0f, 96.0f / width, 128.0f / height});
+    const auto scale = std::min({1.0f, static_cast<float>(maxWidth) / width,
+                                static_cast<float>(maxHeight) / height});
     Cover cover{std::max(1u, static_cast<unsigned>(width * scale)),
                 std::max(1u, static_cast<unsigned>(height * scale)), {}};
     cover.pixels.reserve(cover.width * cover.height);
@@ -49,6 +69,16 @@ std::optional<Cover> decodeCover(std::string_view bytes) {
         }
     }
     return cover;
+}
+
+} // namespace
+
+std::optional<Cover> decodeCover(std::string_view bytes) {
+    return decode(bytes, 96, 128);
+}
+
+std::optional<Cover> decodeIllustration(std::string_view bytes, unsigned maxHeight) {
+    return decode(bytes, 128, std::clamp(maxHeight, 1u, 128u));
 }
 
 } // namespace poket

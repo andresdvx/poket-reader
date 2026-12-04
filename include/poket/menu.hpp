@@ -8,7 +8,7 @@
 namespace poket {
 
 enum class ReaderChoice {
-    PreviousPage, NextPage, PreviousChapter, NextChapter, Back, AddBookmark, Bookmarks, Settings
+    PreviousPage, NextPage, PreviousChapter, NextChapter, Back, AddBookmark, Bookmarks, Settings, Contents
 };
 
 struct ListRow {
@@ -48,6 +48,8 @@ private:
     void text(const char* label, float x, float y, float scale, u32 color,
               float centerWidth = 0, float maxWidth = 0);
     void drawCover();
+    void uploadImage(const std::optional<Cover>& cover);
+    void prepareIllustration(const reader::Session& session);
     C2D_Font fontFor(Typeface typeface, char32_t code) const;
     static float advance(C2D_Font font, char32_t code);
     void drawReadingText(const reader::Page& page, const reader::Layout& layout);
@@ -64,6 +66,8 @@ private:
     Tex3DS_SubTexture coverRegion_{};
     bool hasCoverTexture_ = false;
     bool showCover_ = false;
+    std::string readerImagePath_;
+    unsigned readerImageHeight_ = 0;
     const char* error_ = nullptr;
 };
 

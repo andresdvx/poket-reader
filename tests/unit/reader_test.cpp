@@ -74,13 +74,24 @@ void checkSession(const std::string& fixtures) {
           "repeated reflow returns to the original page");
     check(session.nextChapter() && session.chapterIndex() == 1 && session.pageIndex() == 0,
           "next chapter");
+    while (session.nextPage()) {}
     check(!session.nextChapter() && !session.nextPage(), "end bounds");
+    check(session.seekTarget(session.contents().back().target)
+          && session.chapterIndex() == 1 && session.pageIndex() == 0, "TOC jump to second chapter");
+    check(!session.seekTarget({"OPS/text/second.xhtml", "missing"}) && session.pageIndex() == 0,
+          "missing TOC anchor preserves position");
     check(session.previousPage() && session.chapterIndex() == 0
           && session.pageIndex() + 1 == session.pageCount(), "previous page across chapter");
     check(session.nextPage() && session.chapterIndex() == 1 && session.pageIndex() == 0,
           "next page across chapter");
     check(session.previousChapter() && session.chapterIndex() == 0 && session.pageIndex() == 0,
           "previous chapter");
+    do {
+        if (session.page().illustration) break;
+    } while (session.nextPage());
+    check(session.page().illustration && session.page().illustration->path == "OPS/art/cover.png"
+          && session.page().illustration->y + session.page().illustration->height <= session.layout().height,
+          "chapter image occupies a bounded slot");
 
     reader::Session corrupt(fixtures + "/bad-second.epub", advance);
     try {

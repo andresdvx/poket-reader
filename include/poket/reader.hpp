@@ -2,6 +2,7 @@
 
 #include <poket/epub.hpp>
 #include <functional>
+#include <optional>
 
 namespace poket::reader {
 
@@ -25,9 +26,16 @@ struct Fragment {
     bool italic;
 };
 
+struct Illustration {
+    std::string path;
+    float y;
+    float height;
+};
+
 struct Page {
     Position start;
     std::vector<Fragment> fragments;
+    std::optional<Illustration> illustration;
 };
 
 struct Layout {
@@ -62,9 +70,12 @@ public:
     std::size_t chapterIndex() const { return chapterIndex_; }
     std::size_t chapterCount() const { return book_.spine().size(); }
     const epub::Metadata& metadata() const { return book_.metadata(); }
+    const std::vector<epub::ContentsEntry>& contents() const { return book_.contents(); }
+    std::string readImage(std::string_view path) const { return book_.readImage(path); }
     const Layout& layout() const { return layout_; }
     Location location() const;
     bool seek(const Location& location);
+    bool seekTarget(const epub::Target& target);
     void reflow(GlyphAdvance advance, Layout layout);
 
     bool previousPage();
@@ -74,6 +85,7 @@ public:
 
 private:
     void load(std::size_t chapterIndex, bool lastPage = false);
+    std::optional<std::size_t> findChapter(std::string_view path) const;
 
     epub::Book book_;
     GlyphAdvance advance_;

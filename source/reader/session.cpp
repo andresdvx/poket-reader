@@ -68,20 +68,59 @@ Location Session::location() const {
     return {book_.manifest()[book_.spine()[chapterIndex_]].path, anchor_};
 }
 
-bool Session::seek(const Location& location) {
+std::optional<std::size_t> Session::findChapter(std::string_view path) const {
     const auto& spine = book_.spine();
     const auto& manifest = book_.manifest();
-    std::size_t chapter = chapterIndex_;
-    if (manifest[spine[chapter]].path != location.chapter) {
-        for (chapter = 0; chapter < spine.size(); ++chapter) {
-            if (manifest[spine[chapter]].path == location.chapter) break;
-        }
-        if (chapter == spine.size()) return false;
-        load(chapter);
+    if (manifest[spine[chapterIndex_]].path == path) return chapterIndex_;
+    for (std::size_t chapter = 0; chapter < spine.size(); ++chapter) {
+        if (manifest[spine[chapter]].path == path) return chapter;
     }
+    return std::nullopt;
+}
 
+bool Session::seek(const Location& location) {
+    const auto chapter = findChapter(location.chapter);
+    if (!chapter) return false;
+    if (*chapter != chapterIndex_) load(*chapter);
     pageIndex_ = containingPage(pages_, location.position);
     anchor_ = location.position;
+    return true;
+}
+
+bool Session::seekTarget(const epub::Target& target) {
+    const auto chapterIndex = findChapter(target.path);
+    if (!chapterIndex) return false;
+    if (target.fragment.empty()) {
+        load(*chapterIndex);
+        return true;
+    }
+
+    const auto chapter = book_.readChapter(*chapterIndex);
+    std::optional<Position> position;
+    bool visible = false;
+    for (std::size_t block = 0; block < chapter.size() && !visible; ++block) {
+        const auto& runs = chapter[block].runs;
+        for (std::size_t run = 0; run < runs.size(); ++run) {
+            const auto& item = runs[run];
+            if (item.kind == epub::RunKind::Anchor) {
+                if (!position && item.value == target.fragment) position = Position{block, run, 0};
+            } else if (position) {
+                const auto byte = item.kind == epub::RunKind::Text
+                    ? item.value.find_first_not_of(" \t\r\n") : 0;
+                if (byte == std::string::npos) continue;
+                position = Position{block, run, byte};
+                visible = true;
+                break;
+            }
+        }
+    }
+    if (!position) return false;
+    auto pages = paginate(chapter, layout_, advance_);
+    const auto index = containingPage(pages, *position);
+    pages_ = std::move(pages);
+    chapterIndex_ = *chapterIndex;
+    pageIndex_ = index;
+    anchor_ = *position;
     return true;
 }
 

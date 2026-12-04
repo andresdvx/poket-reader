@@ -52,6 +52,9 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
           && cover->pixels.size() == 80 * 112
           && cover->pixels.front() != cover->pixels.back(), "PNG cover");
     check(!decodeCover("broken image"), "invalid cover accepted");
+    const auto illustration = decodeIllustration(epubBook.readImage(epubBook.metadata().coverPath), 90);
+    check(illustration && illustration->height == 90 && illustration->width == 64,
+          "illustration is reduced to fit the reader");
 
     const auto width = [](char32_t) { return 8.0f; };
     reader::Session session(path, width);

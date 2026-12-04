@@ -51,6 +51,7 @@ constexpr Rect readerAddBookmark{24, 125, 128, 35};
 constexpr Rect readerBookmarks{168, 125, 128, 35};
 constexpr Rect readerBack{24, 166, 128, 35};
 constexpr Rect readerSettings{168, 166, 128, 35};
+constexpr Rect readerContents{168, 5, 128, 32};
 constexpr std::size_t listRows = 4;
 constexpr unsigned coverSize = 128;
 
@@ -128,6 +129,7 @@ std::optional<std::size_t> MenuView::listHitTest(touchPosition touch, std::size_
 }
 
 std::optional<ReaderChoice> MenuView::readerHitTest(touchPosition touch) {
+    if (readerContents.contains(touch)) return ReaderChoice::Contents;
     if (readerPreviousPage.contains(touch)) return ReaderChoice::PreviousPage;
     if (readerNextPage.contains(touch)) return ReaderChoice::NextPage;
     if (readerPreviousChapter.contains(touch)) return ReaderChoice::PreviousChapter;
@@ -186,7 +188,7 @@ bool MenuView::drawHome(bool exitFocused, const char* notice) {
 
     text("POKET READER", 0, 111, 1.05f, theme.ink, 400);
     text("Your library in your pocket.", 0, 151, 0.62f, theme.muted, 400);
-    text("Version 0.0.1", 0, 208, 0.44f, theme.muted, 400);
+    text("Version " POKET_VERSION, 0, 208, 0.44f, theme.muted, 400);
 
     C2D_TargetClear(bottom_, theme.surface);
     C2D_SceneBegin(bottom_);
@@ -208,6 +210,12 @@ bool MenuView::drawHome(bool exitFocused, const char* notice) {
 }
 
 void MenuView::setCover(const std::optional<Cover>& cover) {
+    readerImagePath_.clear();
+    readerImageHeight_ = 0;
+    uploadImage(cover);
+}
+
+void MenuView::uploadImage(const std::optional<Cover>& cover) {
     showCover_ = false;
     if (!cover) return;
     C3D_FrameSync();
@@ -235,6 +243,21 @@ void MenuView::setCover(const std::optional<Cover>& cover) {
                     0, 1, cover->width / static_cast<float>(coverSize),
                     1 - cover->height / static_cast<float>(coverSize)};
     showCover_ = true;
+}
+
+void MenuView::prepareIllustration(const reader::Session& session) {
+    const auto& item = session.page().illustration;
+    if (!item) return;
+    const auto height = static_cast<unsigned>(item->height);
+    if (readerImagePath_ == item->path && readerImageHeight_ == height) return;
+    readerImagePath_ = item->path;
+    readerImageHeight_ = height;
+    showCover_ = false;
+    try {
+        uploadImage(decodeIllustration(session.readImage(item->path), height));
+    } catch (const epub::Error& error) {
+        std::fprintf(stderr, "[Poket Reader] Illustration: %s\n", error.what());
+    }
 }
 
 void MenuView::drawCover() {
@@ -347,6 +370,7 @@ void MenuView::drawReadingText(const reader::Page& page, const reader::Layout& l
 }
 
 bool MenuView::drawReader(const reader::Session& session, const char* notice) {
+    prepareIllustration(session);
     if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
     C2D_TextBufClear(textBuffer_);
     const auto& theme = palette(preferences_.theme);
@@ -363,6 +387,16 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
     text(title.c_str(), 28, 8, 0.46f, theme.muted, 0, 344);
     fill({28, 28, 344, 1}, theme.line);
     drawReadingText(session.page(), session.layout());
+    if (const auto& item = session.page().illustration) {
+        const float top = (240 - session.layout().height) / 2 + item->y;
+        if (showCover_) {
+            const C2D_Image image{&coverTexture_, &coverRegion_};
+            C2D_DrawImageAt(image, 200 - coverRegion_.width / 2.0f,
+                            top + (item->height - coverRegion_.height) / 2, 0);
+        } else {
+            text("Image unavailable", 0, top + item->height / 2 - 8, 0.46f, theme.muted, 400);
+        }
+    }
     char progress[64];
     std::snprintf(progress, sizeof(progress), "Chapter %zu/%zu     Page %zu/%zu",
                   session.chapterIndex() + 1, session.chapterCount(),
@@ -377,6 +411,7 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
         fill(bounds, enabled ? theme.olive : theme.line);
         text(label, bounds.x, bounds.y + 10, 0.46f, enabled ? theme.paper : theme.ink, bounds.width);
     };
+    control(readerContents, "A  Contents", !session.contents().empty());
     const bool hasPreviousChapter = session.chapterIndex() > 0;
     const bool hasNextChapter = session.chapterIndex() + 1 < session.chapterCount();
     control(readerPreviousPage, "L  Previous page", hasPreviousChapter || session.pageIndex() > 0);

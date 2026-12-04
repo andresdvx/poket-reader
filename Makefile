@@ -6,12 +6,14 @@ $(error Set DEVKITARM or open the devkitPro MSYS2 shell)
 endif
 
 APP_TITLE := Poket Reader
-APP_DESCRIPTION := Your library in your pocket.
+VERSION_FILE := $(if $(BUILDING),../)VERSION
+APP_VERSION := $(strip $(file <$(VERSION_FILE)))
+APP_DESCRIPTION := Your library in your pocket. Version $(APP_VERSION)
 APP_AUTHOR := @andressdvx
 include $(DEVKITARM)/3ds_rules
 
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
-CPPFLAGS := -D__3DS__ -DPUGIXML_NO_XPATH -I../include -I../vendor/pugixml -I../vendor/stb -I$(CTRULIB)/include -I$(PORTLIBS)/include
+CPPFLAGS := -D__3DS__ -DPOKET_VERSION='"$(APP_VERSION)"' -DPUGIXML_NO_XPATH -I../include -I../vendor/pugixml -I../vendor/stb -I$(CTRULIB)/include -I$(PORTLIBS)/include
 CXXFLAGS := $(ARCH) -std=c++17 -O2 -g -Wall -Wextra -mword-relocations -ffunction-sections
 LDFLAGS := $(ARCH) -specs=3dsx.specs -g
 LIBPATHS := -L$(CTRULIB)/lib -L$(PORTLIBS)/lib
@@ -46,6 +48,8 @@ all: ../poket-reader.3dsx
 
 ../poket-reader.3dsx: ../poket-reader.elf ../poket-reader.smdh $(FONT_FILES)
 ../poket-reader.elf: $(OFILES) ../Makefile
+../poket-reader.smdh: ../VERSION
+menu.o application.o: ../VERSION
 $(OFILES): ../Makefile
 
 romfs/fonts:
@@ -54,8 +58,9 @@ romfs/fonts:
 reader-codepoints.txt: ../assets/fonts/codepoints.awk
 	awk -f $< > $@
 
-romfs/fonts/reader-serif.bcfnt: ../assets/fonts/Tinos-Regular.ttf reader-codepoints.txt | romfs/fonts
+romfs/fonts/reader-serif.bcfnt: ../assets/fonts/Tinos-Regular.ttf reader-codepoints.txt ../scripts/fix_font_metrics.sh | romfs/fonts
 	mkbcfnt -s 20 -w reader-codepoints.txt -o $@ $<
+	sh ../scripts/fix_font_metrics.sh $@
 
 romfs/fonts/OFL.txt: ../assets/fonts/OFL.txt | romfs/fonts
 	cp $< $@

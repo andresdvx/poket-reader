@@ -59,9 +59,7 @@ public:
                     case epub::RunKind::Image:
                         flushWord();
                         endLine();
-                        addText("[Image]", {block, run, 0}, false, true);
-                        flushWord();
-                        endLine();
+                        addIllustration(item.value, {block, run, 0});
                         break;
                     case epub::RunKind::Text:
                         addText(item.value, {block, run, 0}, item.bold || value.headingLevel != 0,
@@ -107,10 +105,20 @@ private:
     void startLine(Position position) {
         if (lineStarted_) return;
         if (pages_.empty() || y_ + lineHeight_ > layout_.height) {
-            pages_.push_back({position, {}});
+            pages_.push_back({position, {}, std::nullopt});
             y_ = 0;
         }
         lineStarted_ = true;
+    }
+
+    void addIllustration(const std::string& path, Position position) {
+        const float height = std::min(106.0f, layout_.height * 0.60f);
+        if (pages_.empty() || pages_.back().illustration || y_ + height > layout_.height) {
+            pages_.push_back({position, {}, std::nullopt});
+            y_ = 0;
+        }
+        pages_.back().illustration = Illustration{path, y_, height};
+        y_ += height + layout_.paragraphGap;
     }
 
     void endLine() {

@@ -20,8 +20,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 constexpr std::string_view sdRoot = "sdmc:/";
 
-enum class Screen { Home, Library, Browser, Details, ConfirmRemove, Reading, Bookmarks, Settings };
-constexpr std::size_t libraryActions = 3;
+enum class Screen { Home, Library, Browser, Details, ConfirmRemove, Reading, Bookmarks, Settings, Contents, About };
+constexpr std::size_t libraryActions = 4;
 
 void onAptEvent(APT_HookType event, void* data) {
     if (event == APTHOOK_ONRESTORE || event == APTHOOK_ONWAKEUP) {
@@ -38,6 +38,7 @@ std::optional<ReaderChoice> readerChoice(const InputManager& input) {
     if (input.pressed(Action::AddBookmark)) return ReaderChoice::AddBookmark;
     if (input.pressed(Action::Bookmarks)) return ReaderChoice::Bookmarks;
     if (input.pressed(Action::Settings)) return ReaderChoice::Settings;
+    if (input.pressed(Action::Select)) return ReaderChoice::Contents;
     if (const auto touch = input.touchPressed()) return MenuView::readerHitTest(*touch);
     return std::nullopt;
 }
@@ -105,7 +106,7 @@ void Application::updateList() {
         case Screen::Library:
             list_.title = "Library";
             list_.subtitle = books.empty() ? "Browse the SD card to add a book." : "Recently opened books appear first.";
-            list_.rows = {{"Browse SD card", {}}, {"Open read.epub", {}}, {"Settings", {}}};
+            list_.rows = {{"Browse SD card", {}}, {"Open read.epub", {}}, {"Settings", {}}, {"About", {}}};
             order_.resize(books.size());
             std::iota(order_.begin(), order_.end(), 0);
             std::stable_sort(order_.begin(), order_.end(), [&books](auto left, auto right) {
@@ -173,6 +174,20 @@ void Application::updateList() {
                           {"Reset defaults", {}}};
             break;
         }
+        case Screen::Contents:
+            list_.title = "Table of contents";
+            list_.subtitle = shortenUtf8(reading_->title(), 192);
+            for (const auto& entry : reading_->contents()) {
+                const auto indent = std::min<std::size_t>(entry.depth, 5);
+                list_.rows.push_back({shortenUtf8(entry.label, 160),
+                                      indent ? "Level " + std::to_string(indent + 1) : ""});
+            }
+            break;
+        case Screen::About:
+            list_.title = "Poket Reader " POKET_VERSION;
+            list_.subtitle = "Your library in your pocket.";
+            list_.rows = {{"Back to library", "Nintendo 3DS EPUB reader"}};
+            break;
         case Screen::Home:
         case Screen::Reading:
             break;
@@ -220,6 +235,7 @@ void Application::openBook(std::size_t index, const reader::Location* bookmark) 
     currentBook_ = index;
     library_.opened(index);
     reading_ = std::move(session);
+    view_.setCover(std::nullopt);
     navigate(Screen::Reading);
     if (!restored) notice_ = "Saved chapter is unavailable.";
     recordProgress();
@@ -241,6 +257,7 @@ void Application::openDirect() {
     currentBook_ = library_.add(path, session->metadata());
     library_.opened(currentBook_);
     reading_ = std::move(session);
+    view_.setCover(std::nullopt);
     navigate(Screen::Reading);
     recordProgress();
     persist();
@@ -293,6 +310,8 @@ void Application::activate() {
                 openDirect();
             } else if (selected_ == 2) {
                 navigate(Screen::Settings);
+            } else if (selected_ == 3) {
+                navigate(Screen::About);
             } else {
                 openDetails(order_.at(selected_ - libraryActions));
             }
@@ -343,6 +362,15 @@ void Application::activate() {
             break;
         }
         case Screen::Settings: adjustSettings(1); break;
+        case Screen::Contents:
+            if (reading_->seekTarget(reading_->contents().at(selected_).target)) {
+                navigate(Screen::Reading);
+                recordProgress();
+            } else {
+                notice_ = "This contents entry is unavailable.";
+            }
+            break;
+        case Screen::About: navigate(Screen::Library); break;
         case Screen::Home:
         case Screen::Reading:
             break;
@@ -365,6 +393,8 @@ void Application::back() {
             break;
         case Screen::Bookmarks: navigate(reading_ ? Screen::Reading : Screen::Details); break;
         case Screen::Settings: navigate(reading_ ? Screen::Reading : Screen::Library); break;
+        case Screen::Contents: navigate(Screen::Reading); break;
+        case Screen::About: navigate(Screen::Library); break;
         case Screen::Home: break;
     }
 }
@@ -402,6 +432,10 @@ void Application::read(ReaderChoice choice) {
         case ReaderChoice::Back: back(); break;
         case ReaderChoice::Bookmarks: navigate(Screen::Bookmarks); break;
         case ReaderChoice::Settings: navigate(Screen::Settings); break;
+        case ReaderChoice::Contents:
+            if (!reading_->contents().empty()) navigate(Screen::Contents);
+            else notice_ = "No table of contents in this book.";
+            break;
         case ReaderChoice::AddBookmark:
             if (library_.addBookmark(currentBook_, reading_->location())) {
                 persist();

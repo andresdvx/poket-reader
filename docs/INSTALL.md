@@ -23,3 +23,5 @@ En una Nintendo 3DS con Luma3DS y FBI, abre **Remote Install → Scan QR Code** 
 Para una prueba en la red local, sirve únicamente el CIA desde una carpeta dedicada. El ordenador y la consola deben estar en la misma red. El QR debe usar la IP local del ordenador y el puerto del servidor. Para distribuirlo por Internet, usa la URL directa del archivo adjunto en GitHub Releases.
 
 Puedes instalar el mismo CIA desde **SD** en FBI. Conserva `/3ds/poket-reader/data/` para mantener la biblioteca y los ajustes de la instalación anterior.
+
+Si el menú HOME falla después de instalar el CIA, retira únicamente el título de Poket Reader, `000400000F50C100`. Puedes usar la gestión de datos de la consola si el menú abre, o el gestor de títulos de la SD de [GodMode9](https://wiki.hacks.guide/wiki/3DS:Uninstalling_software) si falla al arrancar. `make cia-safe` genera una variante diagnóstica sin banner en `build/poket-reader-no-banner.cia`, con el mismo Title ID y una revisión de instalación superior.

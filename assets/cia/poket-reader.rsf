@@ -29,7 +29,7 @@ AccessControlInfo:
   SystemModeExt: Legacy
   IdealProcessor: 0
   AffinityMask: 1
-  Priority: 32
+  Priority: 16
   MaxCpu: 0x9E
   HandleTableSize: 0x200
   CanShareDeviceMemory: true
@@ -72,6 +72,9 @@ AccessControlInfo:
     ConnectToPort: 45
     SendSyncRequest: 50
     GetProcessId: 53
+    GetResourceLimit: 56
+    GetResourceLimitLimitValues: 57
+    GetResourceLimitCurrentValues: 58
     Break: 60
     OutputDebugString: 61
   ServiceAccessControl:

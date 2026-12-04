@@ -2,11 +2,41 @@
 
 Your library in your pocket.
 
-Poket Reader 0.1.0 es un lector EPUB para Nintendo 3DS con biblioteca local, progreso, marcadores, índice y ajustes de lectura. El código del proyecto se distribuye bajo la [licencia MIT](LICENSE). Las dependencias se detallan en [THIRD_PARTY.md](THIRD_PARTY.md).
+Poket Reader es un lector EPUB sin conexión para Nintendo 3DS. Abre EPUB 2 y 3 reajustables sin DRM y guarda tu biblioteca, progreso, marcadores y ajustes en la tarjeta SD.
 
-## Instalar
+## Instalar con el QR de FBI
 
-Extrae la carpeta `3ds` del paquete de instalación en la raíz de la SD y abre Poket Reader desde Homebrew Launcher. Si actualizas una instalación existente, conserva `/3ds/poket-reader/data/` para mantener tu biblioteca. Consulta [los controles y el EPUB de ejemplo](docs/INSTALL.md).
+En una consola con **Luma3DS y FBI**, conéctate a Internet, abre **FBI → Remote Install → Scan QR Code**, escanea el código y confirma la instalación. Después abre **Poket Reader** desde el menú HOME.
+
+[![QR de instalación de Poket Reader para FBI](docs/images/fbi-qr-v0.1.2.png)](https://github.com/andresdvx/poket-reader/releases/download/v0.1.2/poket-reader.cia)
+
+El QR apunta al [CIA de la release v0.1.2](https://github.com/andresdvx/poket-reader/releases/tag/v0.1.2), probado desde HOME en una Nintendo 3DS. Para instalarlo desde la tarjeta, copia el CIA a la SD y selecciónalo en **FBI → SD**. Para usar Homebrew Launcher, extrae la carpeta `3ds` del ZIP de instalación de esa release en la raíz de la SD. Conserva `/3ds/poket-reader/data/` al actualizar para mantener tus datos.
+
+## Copiar y abrir un EPUB
+
+1. Apaga la consola, conecta la tarjeta SD al ordenador y crea una carpeta como `/books/` en la raíz.
+2. Copia tus archivos `.epub` a esa carpeta. El ZIP de Homebrew Launcher incluye un libro de ejemplo en `examples/reader.epub`.
+3. Vuelve a insertar la SD, enciende la consola y abre **Poket Reader → Open library → Browse SD card**.
+4. Entra en **books**, selecciona un EPUB y elige **Start reading**. Al volver al libro, **Resume reading** recupera tu posición.
+
+El explorador puede abrir libros de otras carpetas de la SD. La biblioteca registra el archivo en su ubicación original, así que conserva el EPUB allí para volver a abrirlo.
+
+## Controles
+
+| Botón | En el lector |
+| --- | --- |
+| **L / R** | Página anterior o siguiente |
+| **← / →** | Capítulo anterior o siguiente |
+| **A** | Abrir el índice del libro si está disponible |
+| **SELECT** | Guardar un marcador |
+| **Y** | Abrir los marcadores |
+| **X** | Cambiar tema, tipografía, tamaño, márgenes e interlineado |
+| **B** | Volver a la biblioteca |
+| **START** | Cerrar la aplicación |
+
+En los menús, usa **↑ / ↓** para elegir y **A** para confirmar. También puedes tocar las opciones de la pantalla inferior. En la lista de marcadores, **A** salta a la posición y **X** elimina el marcador seleccionado.
+
+Consulta la [guía de instalación](docs/INSTALL.md) para más detalles. El código propio se distribuye bajo la [licencia MIT](LICENSE). Las dependencias se detallan en [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Compilar en Windows
 
@@ -129,3 +159,5 @@ Ejecuta `make` en devkitPro y luego `python scripts/package_release.py` desde la
 El [paquete CIA](docs/INSTALL.md#instalar-el-cia-con-fbi) permite abrir Poket Reader desde el menú HOME de una consola con Luma3DS. Compílalo con `make cia`, con [MakeROM 0.18.4](https://github.com/3DSGuy/Project_CTR/releases/tag/makerom-v0.18.4) y [bannertool 1.2.2](https://github.com/Epicpkmn11/bannertool/releases/tag/v1.2.2) en el `PATH` de devkitPro. Si las herramientas están en otra carpeta, pasa sus rutas absolutas con `MAKEROM=/ruta/makerom` y `BANNERTOOL=/ruta/bannertool`. Se verificó la numeración del CIA con MakeROM 0.18.4. La compilación 0.19.0 de Windows omitió el número menor durante las pruebas.
 
 El resultado es `poket-reader.cia`. Usa el mismo Title ID `000400000F50C100` para las actualizaciones y el archivo `VERSION` para numerarlas. El CIA incluye el icono, el banner y el RomFS. La biblioteca y las preferencias permanecen en `/3ds/poket-reader/data/`.
+
+Para reproducir el CIA publicado en v0.1.2, ejecuta `make cia-safe`. El resultado es `build/poket-reader-no-banner.cia`, con el mismo Title ID y la revisión de instalación 0.1.2. La pantalla de bienvenida de esa compilación muestra la versión 0.1.0 del lector.

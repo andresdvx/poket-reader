@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.1.2
+
+- Distribuye un CIA sin banner, instalable con FBI y accesible desde el menú HOME.
+- Corrige la prioridad del hilo principal y añade los permisos que usa libctru para reservar memoria al arrancar.
+- Añade la instalación por QR y una guía para copiar libros y usar los controles.
+
 ## 0.1.0
 
 - Lee EPUB 2 y 3 reajustables sin DRM desde la tarjeta SD.

@@ -26,7 +26,7 @@ void onAptEvent(APT_HookType event, void* data) {
     }
 }
 
-std::optional<ReaderChoice> readerChoice(const InputManager& input, const MenuView& view) {
+std::optional<ReaderChoice> readerChoice(const InputManager& input, const MenuView& view, bool controlsVisible) {
     if (input.pressed(Action::Back)) return ReaderChoice::Back;
     if (input.pressed(Action::PreviousPage)) return ReaderChoice::PreviousPage;
     if (input.pressed(Action::NextPage)) return ReaderChoice::NextPage;
@@ -36,7 +36,9 @@ std::optional<ReaderChoice> readerChoice(const InputManager& input, const MenuVi
     if (input.pressed(Action::Bookmarks)) return ReaderChoice::Bookmarks;
     if (input.pressed(Action::Settings)) return ReaderChoice::Settings;
     if (input.pressed(Action::Select)) return ReaderChoice::Contents;
-    if (const auto touch = input.touchPressed()) return view.readerHitTest(*touch);
+    if (controlsVisible) {
+        if (const auto touch = input.touchPressed()) return view.readerHitTest(*touch);
+    }
     return std::nullopt;
 }
 
@@ -65,6 +67,7 @@ private:
     void openBook(std::size_t index, const reader::Location* bookmark = nullptr,
                   std::unique_ptr<reader::Session> session = nullptr);
     std::unique_ptr<reader::Session> startSession(const std::string& path);
+    bool portrait() const { return library_.preferences().orientation == Orientation::Portrait; }
     void adjustSettings(int direction);
     void activate();
     void back();
@@ -84,6 +87,7 @@ private:
     bool saveFailed_ = false;
     const char* notice_ = nullptr;
     std::optional<Clock::time_point> saveAt_;
+    std::optional<Clock::time_point> controlsUntil_;
     std::vector<BrowserEntry> folderEntries_;
     std::vector<CatalogEntry> catalog_;
     std::optional<std::size_t> loadedCatalogPage_;
@@ -98,6 +102,7 @@ private:
 
 void Application::navigate(Screen screen) {
     screen_ = screen;
+    controlsUntil_.reset();
     selected_ = 0;
     notice_ = nullptr;
     dirty_ = true;
@@ -357,12 +362,13 @@ void Application::adjustSettings(int direction) {
     const auto layoutSettings = [](const Preferences& prefs) {
         return std::tie(prefs.typeface, prefs.size, prefs.margins, prefs.spacing, prefs.orientation);
     };
-    if (reading_ && layoutSettings(updated) != layoutSettings(current)) {
+    const bool reflow = reading_ && layoutSettings(updated) != layoutSettings(current);
+    if (reflow) {
         reading_->reflow(view_.measure(updated.typeface), readingLayout(updated));
-        recordProgress();
     }
     library_.setPreferences(updated);
     view_.setPreferences(updated);
+    if (reflow) recordProgress();
     updateList();
     persist();
 }
@@ -477,13 +483,8 @@ void Application::back() {
 }
 
 void Application::recordProgress() {
-    const auto chapter = reading_->chapterIndex();
-    const auto page = reading_->pageIndex();
-    const auto pageCount = reading_->pageCount();
-    const float progress = (chapter + (page + 1.0f) / pageCount) / reading_->chapterCount();
-    const bool lastPage = chapter + 1 == reading_->chapterCount() && page + 1 == pageCount;
-    const unsigned percent = lastPage ? 100 : std::min(99u, static_cast<unsigned>(progress * 100 + 0.5f));
-    library_.record(currentBook_, reading_->location(), percent);
+    const auto page = portrait() ? reading_->spreadEnd() : reading_->pageIndex();
+    library_.record(currentBook_, reading_->location(), reading_->completionPercent(page));
     saveAt_ = Clock::now() + std::chrono::seconds(2);
 }
 
@@ -502,8 +503,12 @@ void Application::persist() {
 void Application::read(ReaderChoice choice) {
     bool changed = false;
     switch (choice) {
-        case ReaderChoice::PreviousPage: changed = reading_->previousPage(); break;
-        case ReaderChoice::NextPage: changed = reading_->nextPage(); break;
+        case ReaderChoice::PreviousPage:
+            changed = portrait() ? reading_->previousSpread() : reading_->previousPage();
+            break;
+        case ReaderChoice::NextPage:
+            changed = portrait() ? reading_->nextSpread() : reading_->nextPage();
+            break;
         case ReaderChoice::PreviousChapter: changed = reading_->previousChapter(); break;
         case ReaderChoice::NextChapter: changed = reading_->nextChapter(); break;
         case ReaderChoice::Back: back(); break;
@@ -522,7 +527,10 @@ void Application::read(ReaderChoice choice) {
             }
             break;
     }
-    if (changed) recordProgress();
+    if (changed) {
+        controlsUntil_.reset();
+        recordProgress();
+    }
 }
 
 void Application::report(const std::exception& error, const char* notice) {
@@ -534,7 +542,7 @@ void Application::report(const std::exception& error, const char* notice) {
 bool Application::draw() {
     const auto notice = saveFailed_ ? "Could not save library. Retrying." : notice_;
     if (screen_ == Screen::Home) return view_.drawHome(selected_ != 0, notice);
-    if (screen_ == Screen::Reading) return view_.drawReader(*reading_, notice);
+    if (screen_ == Screen::Reading) return view_.drawReader(*reading_, controlsUntil_.has_value(), notice);
     if (screen_ == Screen::Library) prepareCatalogPage();
     return view_.drawList(list_, selected_, notice);
 }
@@ -550,7 +558,19 @@ void Application::loop() {
 
         try {
             if (screen_ == Screen::Reading) {
-                if (const auto choice = readerChoice(input, view_)) {
+                const auto now = Clock::now();
+                const auto hideAt = now + std::chrono::seconds(5);
+                if (controlsUntil_ && now >= *controlsUntil_) {
+                    controlsUntil_.reset();
+                    dirty_ = true;
+                }
+                if (portrait() && input.pressed(Action::Previous)) {
+                    if (controlsUntil_) controlsUntil_.reset();
+                    else controlsUntil_ = hideAt;
+                    notice_ = nullptr;
+                    dirty_ = true;
+                } else if (const auto choice = readerChoice(input, view_, !portrait() || controlsUntil_)) {
+                    if (controlsUntil_) controlsUntil_ = hideAt;
                     notice_ = nullptr;
                     read(*choice);
                     dirty_ = true;

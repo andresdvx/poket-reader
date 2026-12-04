@@ -65,8 +65,12 @@ public:
 
     const std::string& title() const { return book_.metadata().title; }
     const Page& page() const { return pages_[pageIndex_]; }
+    const Page& pageAt(std::size_t index) const { return pages_.at(index); }
     std::size_t pageIndex() const { return pageIndex_; }
     std::size_t pageCount() const { return pages_.size(); }
+    std::size_t spreadStart() const { return pageIndex_ - pageIndex_ % 2; }
+    std::size_t spreadEnd() const;
+    unsigned completionPercent(std::size_t visiblePage) const;
     std::size_t chapterIndex() const { return chapterIndex_; }
     std::size_t chapterCount() const { return book_.spine().size(); }
     const epub::Metadata& metadata() const { return book_.metadata(); }
@@ -80,11 +84,14 @@ public:
 
     bool previousPage();
     bool nextPage();
+    bool previousSpread();
+    bool nextSpread();
     bool previousChapter();
     bool nextChapter();
 
 private:
     void load(std::size_t chapterIndex, bool lastPage = false);
+    void goToPage(std::size_t index);
     std::optional<std::size_t> findChapter(std::string_view path) const;
 
     epub::Book book_;

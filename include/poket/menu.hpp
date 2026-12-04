@@ -40,7 +40,7 @@ public:
     const char* error() const { return error_; }
     bool drawHome(bool exitFocused, const char* notice);
     bool drawList(const ListPage& page, std::size_t selected, const char* notice);
-    bool drawReader(const reader::Session& session, const char* notice);
+    bool drawReader(const reader::Session& session, bool controlsVisible, const char* notice);
     void setCover(const std::optional<Cover>& cover);
     void setCatalogCovers(const std::array<std::optional<Cover>, listRows>& covers);
     void setPreferences(Preferences preferences) { preferences_ = preferences; }
@@ -52,15 +52,30 @@ public:
     static std::optional<LibraryChoice> libraryHitTest(touchPosition touch);
 
 private:
+    struct ImageTexture {
+        C3D_Tex texture{};
+        Tex3DS_SubTexture region{};
+        bool allocated = false;
+        bool visible = false;
+    };
+
+    struct ReaderImage {
+        ImageTexture image;
+        std::string path;
+        unsigned height = 0;
+    };
+
     void text(const char* label, float x, float y, float scale, u32 color,
               float centerWidth = 0, float maxWidth = 0);
     void drawCover();
-    void uploadImage(const std::optional<Cover>& cover);
-    void prepareIllustration(const reader::Session& session);
+    void prepareIllustration(const reader::Session& session, const reader::Page& page, ReaderImage& slot);
     C2D_Font fontFor(Typeface typeface, char32_t code) const;
     static float advance(C2D_Font font, char32_t code);
     void drawReadingText(const reader::Page& page, const reader::Layout& layout,
-                         float left, float top);
+                         float left, float top, u32 ink);
+    void drawReaderPage(const reader::Session& session, std::size_t pageIndex,
+                        ImageTexture& illustration, int width, int height, int offset);
+    void drawReaderControls(const reader::Session& session, bool portrait, const char* notice);
 
     Preferences preferences_;
     bool c3dReady_ = false;
@@ -74,15 +89,8 @@ private:
     Tex3DS_SubTexture coverRegion_{};
     bool hasCoverTexture_ = false;
     bool showCover_ = false;
-    struct CatalogTexture {
-        C3D_Tex texture{};
-        Tex3DS_SubTexture region{};
-        bool allocated = false;
-        bool visible = false;
-    };
-    std::array<CatalogTexture, listRows> catalogTextures_{};
-    std::string readerImagePath_;
-    unsigned readerImageHeight_ = 0;
+    std::array<ImageTexture, listRows> catalogTextures_{};
+    std::array<ReaderImage, 2> readerImages_{};
     const char* error_ = nullptr;
 };
 

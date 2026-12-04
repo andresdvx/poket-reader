@@ -1,4 +1,5 @@
 #include <poket/menu.hpp>
+#include <poket/library.hpp>
 #include <algorithm>
 #include <cstdio>
 
@@ -32,6 +33,15 @@ const Palette& palette(Theme theme) {
     return sepia;
 }
 
+Palette readerPalette(Theme theme) {
+    auto colors = palette(theme);
+    if (theme == Theme::Sepia) {
+        colors.paper = C2D_Color32(238, 227, 201, 255);
+        colors.ink = C2D_Color32(57, 53, 46, 255);
+    }
+    return colors;
+}
+
 struct Rect {
     int x, y, width, height;
 
@@ -53,25 +63,25 @@ struct ReaderControl {
 };
 
 constexpr std::array readerControls{
-    ReaderControl{ReaderChoice::Contents, "A  Contents"},
+    ReaderControl{ReaderChoice::Contents, "Contents"},
+    ReaderControl{ReaderChoice::AddBookmark, "Add bookmark"},
+    ReaderControl{ReaderChoice::Settings, "Aa  Settings"},
+    ReaderControl{ReaderChoice::Back, "Library"},
+    ReaderControl{ReaderChoice::Bookmarks, "Bookmarks"},
     ReaderControl{ReaderChoice::PreviousPage, "L  Previous page"},
     ReaderControl{ReaderChoice::NextPage, "R  Next page"},
     ReaderControl{ReaderChoice::PreviousChapter, "Previous chapter"},
-    ReaderControl{ReaderChoice::NextChapter, "Next chapter"},
-    ReaderControl{ReaderChoice::AddBookmark, "SELECT  Add mark"},
-    ReaderControl{ReaderChoice::Bookmarks, "Y  Bookmarks"},
-    ReaderControl{ReaderChoice::Back, "B  Library"},
-    ReaderControl{ReaderChoice::Settings, "X  Settings"}
+    ReaderControl{ReaderChoice::NextChapter, "Next chapter"}
 };
 
 Rect readerControlBounds(std::size_t index, bool portrait) {
-    const int width = portrait ? 88 : 128;
-    const int pitch = width + 16;
-    if (index == 0) return {24 + pitch, 5, width, 32};
-    const int slot = static_cast<int>(index) - 1;
-    return {24 + slot % 2 * pitch,
-            (portrait ? 55 : 43) + slot / 2 * (portrait ? 56 : 41),
-            width, portrait ? 40 : 35};
+    const int columns = portrait ? 2 : 3;
+    const int panelWidth = portrait ? readerScreenHeight : readerTouchWidth;
+    constexpr int gap = 8;
+    const int width = (panelWidth - 40 - (columns - 1) * gap) / columns;
+    const int slot = static_cast<int>(index);
+    return {20 + slot % columns * (width + gap),
+            (portrait ? 118 : 106) + slot / columns * 34, width, 28};
 }
 
 void rotateReaderView(int screenWidth) {
@@ -121,8 +131,8 @@ MenuView::MenuView() {
         return;
     }
     c3dReady_ = true;
-    // A dense portrait page can exceed 4096 quads when bold glyphs are drawn twice.
-    if (R_FAILED(fontEnsureMapped()) || !C2D_Init(6144)) {
+    // Both portrait pages share the frame's vertex buffer, and bold glyphs draw twice.
+    if (R_FAILED(fontEnsureMapped()) || !C2D_Init(8192)) {
         error_ = "Citro2D or system font initialization failed";
         return;
     }
@@ -145,6 +155,9 @@ MenuView::~MenuView() {
     if (c3dReady_) C3D_FrameSync();
     for (auto& slot : catalogTextures_) {
         if (slot.allocated) C3D_TexDelete(&slot.texture);
+    }
+    for (auto& slot : readerImages_) {
+        if (slot.image.allocated) C3D_TexDelete(&slot.image.texture);
     }
     if (hasCoverTexture_) C3D_TexDelete(&coverTexture_);
     if (serif_) C2D_FontFree(serif_);
@@ -260,12 +273,6 @@ bool MenuView::drawHome(bool exitFocused, const char* notice) {
     return true;
 }
 
-void MenuView::setCover(const std::optional<Cover>& cover) {
-    readerImagePath_.clear();
-    readerImageHeight_ = 0;
-    uploadImage(cover);
-}
-
 namespace {
 
 bool uploadCover(const std::optional<Cover>& cover, C3D_Tex& texture,
@@ -307,7 +314,8 @@ void drawFittedCover(C2D_Image image, Rect bounds) {
 
 } // namespace
 
-void MenuView::uploadImage(const std::optional<Cover>& cover) {
+void MenuView::setCover(const std::optional<Cover>& cover) {
+    for (auto& slot : readerImages_) slot.path.clear();
     if (cover) C3D_FrameSync();
     showCover_ = uploadCover(cover, coverTexture_, coverRegion_, hasCoverTexture_);
 }
@@ -320,16 +328,19 @@ void MenuView::setCatalogCovers(const std::array<std::optional<Cover>, listRows>
     }
 }
 
-void MenuView::prepareIllustration(const reader::Session& session) {
-    const auto& item = session.page().illustration;
+void MenuView::prepareIllustration(const reader::Session& session, const reader::Page& page, ReaderImage& slot) {
+    const auto& item = page.illustration;
     if (!item) return;
     const auto height = static_cast<unsigned>(item->height);
-    if (readerImagePath_ == item->path && readerImageHeight_ == height) return;
-    readerImagePath_ = item->path;
-    readerImageHeight_ = height;
-    showCover_ = false;
+    if (slot.path == item->path && slot.height == height) return;
+    slot.path = item->path;
+    slot.height = height;
+    auto& image = slot.image;
+    image.visible = false;
     try {
-        uploadImage(decodeIllustration(session.readImage(item->path), height));
+        const auto cover = decodeIllustration(session.readImage(item->path), height);
+        if (cover) C3D_FrameSync();
+        image.visible = uploadCover(cover, image.texture, image.region, image.allocated);
     } catch (const epub::Error& error) {
         std::fprintf(stderr, "[Poket Reader] Illustration: %s\n", error.what());
     }
@@ -373,7 +384,7 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
             u8"Café en la montaña. La primera luz del día cruzó la ventana y cayó sobre las páginas abiertas."}}}};
         const auto preview = reader::paginate(sample, layout, measure(preferences_.typeface));
         drawReadingText(preview.front(), layout, (400 - layout.width) / 2,
-                        std::max(34.0f, (240 - layout.height) / 2));
+                        std::max(34.0f, (240 - layout.height) / 2), readerPalette(preferences_.theme).ink);
     } else {
         const float width = page.showCover ? 226 : 352;
         text(page.title.c_str(), 24, 70, 0.9f, theme.ink, 0, width);
@@ -439,8 +450,7 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
 }
 
 void MenuView::drawReadingText(const reader::Page& page, const reader::Layout& layout,
-                               float originX, float originY) {
-    const auto& theme = palette(preferences_.theme);
+                               float originX, float originY, u32 ink) {
     for (const auto& fragment : page.fragments) {
         C3D_Mtx transform;
         const float x = originX + fragment.x;
@@ -457,10 +467,10 @@ void MenuView::drawReadingText(const reader::Page& page, const reader::Layout& l
             C2D_TextFontParse(&glyphs, font, textBuffer_, text);
             C2D_TextOptimize(&glyphs);
             C2D_DrawText(&glyphs, C2D_WithColor, left + offset, top, 0,
-                         fragment.scale, fragment.scale, theme.ink);
+                         fragment.scale, fragment.scale, ink);
             if (fragment.bold) {
                 C2D_DrawText(&glyphs, C2D_WithColor, left + offset + 0.65f, top, 0,
-                             fragment.scale, fragment.scale, theme.ink);
+                             fragment.scale, fragment.scale, ink);
             }
         };
         if (preferences_.typeface == Typeface::System || !serif_) {
@@ -489,54 +499,53 @@ void MenuView::drawReadingText(const reader::Page& page, const reader::Layout& l
     }
 }
 
-bool MenuView::drawReader(const reader::Session& session, const char* notice) {
-    prepareIllustration(session);
-    if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
-    C2D_TextBufClear(textBuffer_);
-    const auto& theme = palette(preferences_.theme);
-    const bool portrait = preferences_.orientation == Orientation::Portrait;
-    const int pageWidth = portrait ? readerScreenHeight : readerTopWidth;
-    const int pageHeight = portrait ? readerTopWidth : readerScreenHeight;
-    const int pageInset = portrait ? 18 : 28;
-    const int headerWidth = pageWidth - 2 * pageInset;
+void MenuView::drawReaderPage(const reader::Session& session, std::size_t pageIndex,
+                              ImageTexture& illustration, int width, int height, int offset) {
+    const auto theme = readerPalette(preferences_.theme);
+    const auto& page = session.pageAt(pageIndex);
     const auto& layout = session.layout();
-    const float pageLeft = (pageWidth - layout.width) / 2;
-    const float pageTop = (pageHeight - layout.height) / 2;
-    C2D_TargetClear(top_, theme.paper);
-    C2D_SceneBegin(top_);
-    if (portrait) rotateReaderView(readerTopWidth);
-    std::string title = session.title().substr(0, 44);
-    if (title.size() < session.title().size()) {
-        while (!title.empty() && (static_cast<unsigned char>(session.title()[title.size()])
-                                   & 0xC0) == 0x80) {
-            title.pop_back();
-        }
-        title += "...";
-    }
-    text(title.c_str(), pageInset, 8, 0.46f, theme.muted, 0, headerWidth);
-    fill({pageInset, 28, headerWidth, 1}, theme.line);
-    drawReadingText(session.page(), layout, pageLeft, pageTop);
-    if (const auto& item = session.page().illustration) {
+    const int inset = width == readerTopWidth ? 28 : 18;
+    const auto title = shortenUtf8(session.title(), 64);
+    const float pageTop = offset + (height - layout.height) / 2;
+    text(title.c_str(), 0, offset + 8, 0.46f, theme.muted, width, width - 2 * inset);
+    fill({inset, offset + 28, width - 2 * inset, 1}, theme.line);
+    drawReadingText(page, layout, (width - layout.width) / 2, pageTop, theme.ink);
+    if (const auto& item = page.illustration) {
         const float top = pageTop + item->y;
-        if (showCover_) {
-            const C2D_Image image{&coverTexture_, &coverRegion_};
-            C2D_DrawImageAt(image, (pageWidth - coverRegion_.width) / 2.0f,
-                            top + (item->height - coverRegion_.height) / 2, 0);
+        if (illustration.visible) {
+            const C2D_Image image{&illustration.texture, &illustration.region};
+            C2D_DrawImageAt(image, (width - illustration.region.width) / 2.0f,
+                            top + (item->height - illustration.region.height) / 2, 0);
         } else {
-            text("Image unavailable", 0, top + item->height / 2 - 8, 0.46f, theme.muted, pageWidth);
+            text("Image unavailable", 0, top + item->height / 2 - 8, 0.46f, theme.muted, width);
         }
     }
-    char progress[64];
-    std::snprintf(progress, sizeof(progress), "Chapter %zu/%zu     Page %zu/%zu",
-                  session.chapterIndex() + 1, session.chapterCount(),
-                  session.pageIndex() + 1, session.pageCount());
-    fill({pageInset, pageHeight - 27, headerWidth, 1}, theme.line);
-    text(progress, 0, pageHeight - 21, 0.44f, theme.muted, pageWidth, headerWidth);
+    char counter[64];
+    std::snprintf(counter, sizeof(counter), "%zu / %zu", pageIndex + 1, session.pageCount());
+    text(counter, 0, offset + height - 21, 0.44f, theme.muted, width);
+}
 
-    C2D_TargetClear(bottom_, theme.surface);
-    C2D_SceneBegin(bottom_);
-    if (portrait) rotateReaderView(readerTouchWidth);
-    text("Reading", 24, 15, 0.7f, theme.ink);
+void MenuView::drawReaderControls(const reader::Session& session, bool portrait, const char* notice) {
+    const auto theme = readerPalette(preferences_.theme);
+    const int width = portrait ? readerScreenHeight : readerTouchWidth;
+    const int inner = width - 40;
+    const auto firstPage = portrait ? session.spreadStart() : session.pageIndex();
+    const auto lastPage = portrait ? session.spreadEnd() : session.pageIndex();
+    const auto percent = session.completionPercent(lastPage);
+    const auto title = shortenUtf8(session.title(), 64);
+    text("CURRENT READING", 20, 9, 0.42f, theme.muted);
+    text(title.c_str(), 20, 25, 0.80f, theme.ink, 0, inner);
+    const auto& authors = session.metadata().authors;
+    if (!authors.empty()) {
+        const auto author = shortenUtf8(authors.front(), 80);
+        text(author.c_str(), 20, 48, 0.47f, theme.muted, 0, inner);
+    }
+    fill({20, 69, inner, 3}, theme.line);
+    fill({20, 69, inner * static_cast<int>(percent) / 100, 3}, theme.olive);
+    char progress[64];
+    std::snprintf(progress, sizeof(progress), "%u%% complete   |   Chapter %zu / %zu",
+                  percent, session.chapterIndex() + 1, session.chapterCount());
+    text(progress, 20, 79, 0.43f, theme.muted, 0, inner);
     const bool hasPreviousChapter = session.chapterIndex() > 0;
     const bool hasNextChapter = session.chapterIndex() + 1 < session.chapterCount();
     for (std::size_t index = 0; index < readerControls.size(); ++index) {
@@ -545,22 +554,56 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
         bool enabled = true;
         switch (control.choice) {
             case ReaderChoice::Contents: enabled = !session.contents().empty(); break;
-            case ReaderChoice::PreviousPage: enabled = hasPreviousChapter || session.pageIndex() > 0; break;
+            case ReaderChoice::PreviousPage: enabled = hasPreviousChapter || firstPage > 0; break;
             case ReaderChoice::NextPage:
-                enabled = hasNextChapter || session.pageIndex() + 1 < session.pageCount();
+                enabled = hasNextChapter || lastPage + 1 < session.pageCount();
                 break;
             case ReaderChoice::PreviousChapter: enabled = hasPreviousChapter; break;
             case ReaderChoice::NextChapter: enabled = hasNextChapter; break;
             default: break;
         }
-        fill(bounds, enabled ? theme.olive : theme.line);
-        text(control.label, bounds.x, bounds.y + (bounds.height - 15) / 2, 0.46f,
-             enabled ? theme.paper : theme.ink, bounds.width, bounds.width - 8);
+        fill(bounds, theme.line);
+        fill({bounds.x + 1, bounds.y + 1, bounds.width - 2, bounds.height - 2},
+             enabled ? theme.paper : theme.surface);
+        text(control.label, bounds.x, bounds.y + 7, 0.46f,
+             enabled ? theme.ink : theme.muted, bounds.width, bounds.width - 8);
     }
-    text(notice ? notice : "D-pad Left/Right  Chapter     START  Exit",
-         0, portrait ? 274 : 206, 0.42f, notice ? theme.warning : theme.muted,
-         portrait ? readerScreenHeight : readerTouchWidth,
-         portrait ? readerScreenHeight - 32 : readerTouchWidth - 32);
+    const auto hint = portrait ? "D-pad toward hinge: hide controls" : "D-pad Left/Right: chapter   START: exit";
+    text(notice ? notice : hint, 0, portrait ? 294 : 215, 0.42f,
+         notice ? theme.warning : theme.muted, width, inner);
+}
+
+bool MenuView::drawReader(const reader::Session& session, bool controlsVisible, const char* notice) {
+    const bool portrait = preferences_.orientation == Orientation::Portrait;
+    const auto first = portrait ? session.spreadStart() : session.pageIndex();
+    const bool showControls = !portrait || controlsVisible;
+    const bool showFacingPage = !showControls && session.spreadEnd() > first;
+    prepareIllustration(session, session.pageAt(first), readerImages_[0]);
+    if (showFacingPage) prepareIllustration(session, session.pageAt(first + 1), readerImages_[1]);
+
+    if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
+    C2D_TextBufClear(textBuffer_);
+    const auto theme = readerPalette(preferences_.theme);
+    C2D_TargetClear(top_, theme.paper);
+    C2D_SceneBegin(top_);
+    if (portrait) {
+        rotateReaderView(readerTopWidth);
+        constexpr int offset = (readerTopWidth - readerTouchWidth) / 2;
+        drawReaderPage(session, first, readerImages_[0].image, readerScreenHeight, readerTouchWidth, offset);
+        const char* hint = showControls ? nullptr : "D-pad toward hinge: show controls";
+        if (notice || hint) text(notice ? notice : hint, 0, offset + readerTouchWidth + 13, 0.42f,
+             notice ? theme.warning : theme.muted, readerScreenHeight, readerScreenHeight - 32);
+    } else {
+        drawReaderPage(session, first, readerImages_[0].image, readerTopWidth, readerScreenHeight, 0);
+    }
+
+    C2D_TargetClear(bottom_, theme.paper);
+    C2D_SceneBegin(bottom_);
+    if (portrait) rotateReaderView(readerTouchWidth);
+    if (showControls) drawReaderControls(session, portrait, portrait ? nullptr : notice);
+    else if (showFacingPage) {
+        drawReaderPage(session, first + 1, readerImages_[1].image, readerScreenHeight, readerTouchWidth, 0);
+    }
     if (portrait) C2D_ViewReset();
     C3D_FrameEnd(0);
     return true;

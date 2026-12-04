@@ -171,7 +171,7 @@ Implementa un sistema centralizado de entrada que permita configurar acciones co
 - Settings Screen.
 - About Screen.
 
-El lector incluye un modo de lectura vertical para sostener la consola como un libro abierto. Selecciona **Portrait** en **Settings → Orientation** para leer en la pantalla superior a la izquierda y usar los controles táctiles a la derecha.
+En **Settings → Orientation**, selecciona **Portrait** y gira la consola hacia la izquierda para leer dos páginas consecutivas. La cruceta hacia la bisagra muestra los controles en la pantalla derecha. Tras cinco segundos sin uso, se recupera la vista de lectura.
 
 ## 5. Arquitectura de software
 

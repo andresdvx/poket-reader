@@ -14,7 +14,7 @@ Inicia Poket Reader desde Homebrew Launcher. Puedes guardar tus EPUB reajustable
 4. Usa **SELECT** para añadir un marcador, **Y** para ver los marcadores y **X** para abrir los ajustes.
 5. **B** vuelve a la biblioteca y **START** sale de la aplicación.
 
-Para leer en vertical, pulsa **X**, elige **Orientation → Portrait** y vuelve al lector con **B**. Gira la consola un cuarto de vuelta hacia la izquierda para leer a la izquierda y usar los controles táctiles a la derecha.
+Para leer en vertical, pulsa **X**, elige **Orientation → Portrait** y vuelve al lector con **B**. Gira la consola un cuarto de vuelta hacia la izquierda para leer en ambas pantallas. Usa **L/R** para pasar las dos páginas. Pulsa la cruceta hacia la bisagra para mostrar u ocultar los controles táctiles. Tras cinco segundos sin usarlos, vuelve a aparecer la página derecha.
 
 La biblioteca guarda referencias a los EPUB en su carpeta original. Los libros de la carpeta elegida aparecen automáticamente. Puedes quitar desde **Remove from library** la ficha de un libro añadido desde otra carpeta y conservar su archivo en la SD.
 

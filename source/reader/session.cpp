@@ -27,14 +27,17 @@ void Session::load(std::size_t chapterIndex, bool lastPage) {
     auto pages = paginate(book_.readChapter(chapterIndex), layout_, advance_);
     pages_ = std::move(pages);
     chapterIndex_ = chapterIndex;
-    pageIndex_ = lastPage ? pages_.size() - 1 : 0;
+    goToPage(lastPage ? pages_.size() - 1 : 0);
+}
+
+void Session::goToPage(std::size_t index) {
+    pageIndex_ = index;
     anchor_ = page().start;
 }
 
 bool Session::previousPage() {
     if (pageIndex_ > 0) {
-        --pageIndex_;
-        anchor_ = page().start;
+        goToPage(pageIndex_ - 1);
     } else if (chapterIndex_ > 0) {
         load(chapterIndex_ - 1, true);
     } else {
@@ -45,11 +48,39 @@ bool Session::previousPage() {
 
 bool Session::nextPage() {
     if (pageIndex_ + 1 < pages_.size()) {
-        ++pageIndex_;
-        anchor_ = page().start;
+        goToPage(pageIndex_ + 1);
         return true;
     }
     return nextChapter();
+}
+
+std::size_t Session::spreadEnd() const {
+    return std::min(spreadStart() + 1, pageCount() - 1);
+}
+
+unsigned Session::completionPercent(std::size_t visiblePage) const {
+    const auto pagesRead = visiblePage + 1;
+    if (chapterIndex_ + 1 == chapterCount() && pagesRead == pageCount()) return 100;
+    const float progress = (chapterIndex_ + static_cast<float>(pagesRead) / pageCount()) / chapterCount();
+    return std::min(99u, static_cast<unsigned>(progress * 100 + 0.5f));
+}
+
+bool Session::previousSpread() {
+    if (spreadStart() >= 2) {
+        goToPage(spreadStart() - 2);
+    } else if (chapterIndex_ > 0) {
+        load(chapterIndex_ - 1, true);
+        goToPage(spreadStart());
+    } else {
+        return false;
+    }
+    return true;
+}
+
+bool Session::nextSpread() {
+    if (spreadEnd() + 1 == pageCount()) return nextChapter();
+    goToPage(spreadEnd() + 1);
+    return true;
 }
 
 bool Session::previousChapter() {

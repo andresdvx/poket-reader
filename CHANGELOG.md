@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 0.1.5
+
+- Usa ambas pantallas para mostrar dos páginas consecutivas al leer en vertical.
+- La cruceta hacia la bisagra muestra un panel táctil con el progreso y los controles. El panel se oculta al pasar de página o tras cinco segundos sin uso.
+
 ## 0.1.4
 
 - Añade la lectura vertical desde **Settings → Orientation → Portrait**, con el EPUB a la izquierda y los controles táctiles a la derecha.

@@ -1,6 +1,7 @@
 #include <poket/reader.hpp>
 #include <poket/preferences.hpp>
 
+#include <algorithm>
 #include <iostream>
 #include <tuple>
 
@@ -75,7 +76,7 @@ void checkSession(const std::string& fixtures) {
     Preferences portraitSettings;
     portraitSettings.orientation = Orientation::Portrait;
     const auto portrait = readingLayout(portraitSettings);
-    check(portrait.width == 184 && portrait.height == 332, "portrait reading area");
+    check(portrait.width == 184 && portrait.height == 252, "portrait reading area fits both screens");
     session.reflow(advance, portrait);
     check(order(session.page().start) != order(anchor.position) ||
           session.pageCount() != originalPageCount, "portrait repaginates text");
@@ -116,6 +117,46 @@ void checkSession(const std::string& fixtures) {
     }
 }
 
+void checkSpreads(const std::string& fixtures) {
+    const reader::Layout layout{104, 60, 1, 10, 3};
+    reader::Session session(fixtures + "/reader.epub", advance, layout);
+    check(session.pageCount() > 3 && session.spreadStart() == 0 && session.spreadEnd() == 1,
+          "first two pages form a spread");
+    check(!session.previousSpread(), "first spread has no predecessor");
+
+    auto target = session.location();
+    target.position = session.pageAt(1).start;
+    check(session.seek(target) && session.pageIndex() == 1 && session.spreadStart() == 0,
+          "restoring a right page keeps it in the visible spread");
+    check(session.nextSpread() && session.spreadStart() == 2 && session.spreadEnd() == 3,
+          "next spread starts after both visible pages");
+    check(session.previousSpread() && session.pageIndex() == 0, "previous spread returns to first page");
+
+    const auto firstChapterCount = session.pageCount();
+    for (std::size_t i = 0; i < firstChapterCount; i += 2) {
+        check(session.chapterIndex() == 0 && session.spreadStart() == i &&
+              session.spreadEnd() == std::min(i + 1, firstChapterCount - 1), "no skipped pages");
+        check(session.nextSpread(), "next spread is available");
+    }
+    check(session.chapterIndex() == 1 && session.spreadStart() == 0, "advance to next chapter");
+    check(session.previousSpread() && session.chapterIndex() == 0 &&
+          session.spreadStart() == (firstChapterCount - 1) / 2 * 2, "return to previous chapter's last spread");
+    while (session.nextSpread()) {}
+    check(session.spreadEnd() + 1 == session.pageCount() &&
+          session.completionPercent(session.spreadEnd()) == 100, "last visible page completes the book");
+
+    reader::Session corrupt(fixtures + "/bad-second.epub", advance, layout);
+    while (corrupt.spreadEnd() + 1 < corrupt.pageCount()) corrupt.nextSpread();
+    const auto last = corrupt.pageIndex();
+    try {
+        corrupt.nextSpread();
+        throw std::runtime_error("bad chapter accepted");
+    } catch (const epub::Error&) {
+        check(corrupt.chapterIndex() == 0 && corrupt.pageIndex() == last,
+              "failed chapter keeps the current spread");
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -123,6 +164,7 @@ int main(int argc, char** argv) {
     try {
         checkLayout();
         checkSession(argv[1]);
+        checkSpreads(argv[1]);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

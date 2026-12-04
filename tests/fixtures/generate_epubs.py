@@ -28,7 +28,7 @@ PNG = base64.b64decode(
 )
 
 
-def write_book(path, version="3.0", failure=None):
+def write_book(path, version="3.0", failure=None, reader_sample=False):
     epub3 = version == "3.0"
     toc_item = (
         '<item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
@@ -39,6 +39,8 @@ def write_book(path, version="3.0", failure=None):
     cover_meta = "" if epub3 else '<meta name="cover" content="picture"/>'
     toc_attribute = "" if epub3 else ' toc="toc"'
     href = "%2e%2e/%2e%2e/outside.xhtml" if failure == "traversal" else "text/un%20capítulo.xhtml"
+    second_item = '<item id="second" href="text/second.xhtml" media-type="application/xhtml+xml"/>'
+    second_ref = '<itemref idref="second"/>'
     package = f"""<package xmlns="http://www.idpf.org/2007/opf" version="{version}"
  unique-identifier="selected"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
  <dc:title>Café &amp; té</dc:title><dc:creator>Inés</dc:creator><dc:language>es</dc:language>
@@ -46,7 +48,9 @@ def write_book(path, version="3.0", failure=None):
  {cover_meta}</metadata><manifest>{toc_item}
  <item id="chapter" href="{href}" media-type="application/xhtml+xml"/>
  <item id="picture" href="art/cover.png" media-type="image/png"{cover_property}/>
- </manifest><spine{toc_attribute}><itemref idref="chapter"/></spine></package>"""
+ {second_item if reader_sample else ""}</manifest>
+ <spine{toc_attribute}><itemref idref="chapter"/>{second_ref if reader_sample else ""}</spine>
+ </package>"""
     with ZipFile(path, "w", ZIP_DEFLATED) as archive:
         archive.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
         archive.writestr("META-INF/container.xml", CONTAINER)
@@ -55,7 +59,16 @@ def write_book(path, version="3.0", failure=None):
             archive.writestr("META-INF/encryption.xml", "<encryption/>")
         archive.writestr("OPS/nav.xhtml" if epub3 else "OPS/navigation/toc.ncx", NAV if epub3 else NCX)
         chapter = " " * (512 * 1024 + 1) if failure == "oversized" else CHAPTER
+        if reader_sample:
+            paragraphs = (
+                "<p>La tarde se apagaba sobre las montañas. Inés guardó la carta "
+                "y continuó por el sendero hasta que aparecieron las luces del pueblo.</p>"
+            ) * 16
+            chapter = chapter.replace("</body>", paragraphs + "</body>")
         archive.writestr("OPS/text/un capítulo.xhtml", chapter)
+        if reader_sample:
+            second = "<html>" if failure == "bad-second" else CHAPTER.replace("Café &amp; té", "Capítulo dos")
+            archive.writestr("OPS/text/second.xhtml", second)
         archive.writestr("OPS/art/cover.png", PNG)
 
 
@@ -64,6 +77,8 @@ if __name__ == "__main__":
     output.mkdir(parents=True, exist_ok=True)
     write_book(output / "epub3.epub")
     write_book(output / "epub2.epub", version="2.0")
+    write_book(output / "reader.epub", reader_sample=True)
+    write_book(output / "bad-second.epub", failure="bad-second", reader_sample=True)
     for case in ("traversal", "invalid-xml", "encrypted", "oversized"):
         write_book(output / f"{case}.epub", failure=case)
     (output / "bad-zip.epub").write_bytes(b"Not a ZIP archive")

@@ -33,9 +33,9 @@ clean:
 
 else
 
-VPATH := ../source ../source/core/application ../source/core/filesystem ../source/core/input ../source/core/logging ../source/ui ../source/epub ../vendor/pugixml
+VPATH := ../source ../source/core/application ../source/core/filesystem ../source/core/input ../source/core/logging ../source/ui ../source/epub ../source/reader ../vendor/pugixml
 DEPSDIR := .
-OFILES := main.o application.o filesystem.o input.o logger.o menu.o archive.o book.o chapter.o path.o pugixml.o
+OFILES := main.o application.o filesystem.o input.o logger.o menu.o archive.o book.o chapter.o path.o pugixml.o layout.o session.o
 _3DSXFLAGS := --smdh=../poket-reader.smdh
 
 .PHONY: all

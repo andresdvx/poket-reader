@@ -16,6 +16,10 @@ bool InputManager::pressed(Action action) const {
         case Action::Exit: return (pressed_ & bindings_.exit) != 0;
         case Action::Previous: return (pressed_ & bindings_.previous) != 0;
         case Action::Next: return (pressed_ & bindings_.next) != 0;
+        case Action::PreviousPage: return (pressed_ & bindings_.previousPage) != 0;
+        case Action::NextPage: return (pressed_ & bindings_.nextPage) != 0;
+        case Action::PreviousChapter: return (pressed_ & bindings_.previousChapter) != 0;
+        case Action::NextChapter: return (pressed_ & bindings_.nextChapter) != 0;
     }
     return false;
 }

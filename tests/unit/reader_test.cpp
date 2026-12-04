@@ -1,0 +1,88 @@
+#include <poket/reader.hpp>
+
+#include <iostream>
+
+using namespace poket;
+
+namespace {
+
+void check(bool condition, const char* description) {
+    if (!condition) throw std::runtime_error(description);
+}
+
+float advance(char32_t glyph) {
+    return glyph == U' ' ? 4 : 8;
+}
+
+void checkLayout() {
+    const reader::Layout layout{40, 20, 1, 10, 0};
+    const std::vector<epub::Block> blocks{{0, {
+        {epub::RunKind::Text, u8"Café "},
+        {epub::RunKind::Text, u8"añó", true},
+        {epub::RunKind::LineBreak, {}},
+        {epub::RunKind::Text, u8"ééééééé"},
+    }}};
+    const auto pages = reader::paginate(blocks, layout, advance);
+    check(pages.size() == 2, "page count");
+    const auto& first = pages[0].fragments;
+    check(first.size() == 2 && first[0].text == u8"Café" && first[0].y == 0, "first line");
+    check(first[1].text == u8"añó" && first[1].y == 10 && first[1].bold, "wrap at word");
+    const auto& second = pages[1].fragments;
+    check(second.size() == 2 && second[0].text == u8"ééééé" && second[1].text == u8"éé",
+          "long word split between UTF-8 code points");
+    check(pages[1].start.run == 3 && pages[1].start.byte == 0, "page content location");
+
+    const auto reflowed = reader::paginate(blocks, {24, 10, 1, 10, 0}, advance);
+    check(reflowed.size() == 6 && reflowed[4].start.run == 3 && reflowed[4].start.byte == 6,
+          "reflow and byte location");
+    check(reader::paginate({}, layout, advance).size() == 1, "empty chapter");
+
+    const std::vector<epub::Block> styled{{0, {
+        {epub::RunKind::Text, "A pre"},
+        {epub::RunKind::Text, "fix", false, true},
+    }}};
+    const auto inlineStyle = reader::paginate(styled, {50, 20, 1, 10, 0}, advance);
+    const auto& fragments = inlineStyle.front().fragments;
+    check(fragments.size() == 3 && fragments[0].text == "A" && fragments[1].text == "pre"
+          && fragments[2].text == "fix" && fragments[1].y == fragments[2].y
+          && fragments[2].italic, "word split by inline styling");
+}
+
+void checkSession(const std::string& fixtures) {
+    reader::Session session(fixtures + "/reader.epub", advance);
+    check(session.chapterCount() == 2 && session.pageCount() > 1, "reader fixture spans pages");
+    check(!session.previousPage() && !session.previousChapter(), "start bounds");
+    check(session.nextPage() && session.pageIndex() == 1, "next page");
+    check(session.nextChapter() && session.chapterIndex() == 1 && session.pageIndex() == 0,
+          "next chapter");
+    check(!session.nextChapter() && !session.nextPage(), "end bounds");
+    check(session.previousPage() && session.chapterIndex() == 0
+          && session.pageIndex() + 1 == session.pageCount(), "previous page across chapter");
+    check(session.nextPage() && session.chapterIndex() == 1 && session.pageIndex() == 0,
+          "next page across chapter");
+    check(session.previousChapter() && session.chapterIndex() == 0 && session.pageIndex() == 0,
+          "previous chapter");
+
+    reader::Session corrupt(fixtures + "/bad-second.epub", advance);
+    try {
+        corrupt.nextChapter();
+        throw std::runtime_error("bad chapter accepted");
+    } catch (const epub::Error&) {
+        check(corrupt.chapterIndex() == 0 && corrupt.pageIndex() == 0
+              && !corrupt.page().fragments.empty(), "failed chapter keeps current page");
+    }
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 2) return 2;
+    try {
+        checkLayout();
+        checkSession(argv[1]);
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "Reader tests passed\n";
+}

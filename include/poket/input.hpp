@@ -11,9 +11,15 @@ struct ButtonBindings {
     u32 exit = KEY_START;
     u32 previous = KEY_DUP;
     u32 next = KEY_DDOWN;
+    u32 previousPage = KEY_L;
+    u32 nextPage = KEY_R;
+    u32 previousChapter = KEY_DLEFT;
+    u32 nextChapter = KEY_DRIGHT;
 };
 
-enum class Action { Select, Back, Exit, Previous, Next };
+enum class Action {
+    Select, Back, Exit, Previous, Next, PreviousPage, NextPage, PreviousChapter, NextChapter
+};
 
 class InputManager {
 public:

@@ -66,6 +66,13 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
     {
         Library library(root.string());
         check(library.books().empty() && library.save(), "empty library");
+        Preferences settings;
+        settings.theme = Theme::Dark;
+        settings.typeface = Typeface::Serif;
+        settings.size = Level::High;
+        settings.spacing = Level::Low;
+        settings.margins = Level::High;
+        library.setPreferences(settings);
         const auto index = library.add(path, epubBook.metadata());
         check(index == library.add(path, epubBook.metadata()) && library.books().size() == 1,
               "duplicate import");
@@ -88,11 +95,16 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
               && book.progress->position.byte == mark.position.byte && book.percent == 30,
               "reload progress and position");
         check(book.bookmarks.size() == 1 && book.recent == 1, "reload bookmarks and history");
+        const auto& settings = library.preferences();
+        check(settings.theme == Theme::Dark && settings.typeface == Typeface::Serif
+              && settings.size == Level::High && settings.spacing == Level::Low
+              && settings.margins == Level::High, "reload all reading preferences");
     }
     std::ofstream(root / "library.xml", std::ios::trunc) << "<library";
     {
         Library library(root.string());
         check(library.recovered() && library.books().at(0).percent == 73, "recover previous snapshot");
+        check(library.preferences().theme == Theme::Dark, "recover preferences from backup");
         check(library.save(), "write recovered snapshot");
         library.removeBookmark(0, 0);
         check(library.save(), "remove bookmark");
@@ -106,6 +118,21 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
     fs::remove(root / "library.xml.bak");
     Library staged(root.string());
     check(staged.recovered() && staged.books().empty() && staged.save(), "recover staged snapshot");
+    std::ofstream(root / "library.xml", std::ios::trunc)
+        << "<library version=\"1\"><book path=\"sdmc:/books/old.epub\" title=\"Old\" "
+           "author=\"\" recent=\"0\" percent=\"0\"/></library>";
+    const Library legacy(root.string());
+    check(legacy.books().size() == 1 && legacy.preferences().theme == Theme::Sepia
+          && legacy.preferences().typeface == Typeface::System, "legacy library defaults");
+
+    std::ofstream(root / "library.xml", std::ios::trunc)
+        << "<library version=\"1\" theme=\"999\" typeface=\"1\" size=\"broken\""
+           " margins=\"0\" spacing=\"2\"/>";
+    const Library partial(root.string());
+    const auto& preferences = partial.preferences();
+    check(preferences.theme == Theme::Sepia && preferences.size == Level::Medium
+          && preferences.typeface == Typeface::Serif && preferences.margins == Level::Low
+          && preferences.spacing == Level::High, "invalid values fall back independently");
 }
 
 void checkBrowser(const fs::path& root) {

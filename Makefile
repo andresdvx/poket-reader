@@ -1,4 +1,5 @@
 .DEFAULT_GOAL := all
+.DELETE_ON_ERROR:
 
 ifeq ($(strip $(DEVKITARM)),)
 $(error Set DEVKITARM or open the devkitPro MSYS2 shell)
@@ -35,16 +36,29 @@ else
 
 VPATH := ../source ../source/core/application ../source/core/filesystem ../source/core/input ../source/core/logging ../source/ui ../source/epub ../source/reader ../source/library ../vendor/pugixml
 DEPSDIR := .
-OFILES := main.o application.o filesystem.o input.o logger.o menu.o archive.o book.o chapter.o path.o pugixml.o layout.o session.o library.o browser.o cover.o
-_3DSXFLAGS := --smdh=../poket-reader.smdh
+OFILES := main.o application.o filesystem.o input.o logger.o menu.o archive.o book.o chapter.o path.o pugixml.o layout.o session.o library.o browser.o cover.o preferences.o
+FONT_FILES := romfs/fonts/reader-serif.bcfnt romfs/fonts/OFL.txt
+_3DSXFLAGS := --smdh=../poket-reader.smdh --romfs=romfs
 
 .PHONY: all
 
 all: ../poket-reader.3dsx
 
-../poket-reader.3dsx: ../poket-reader.elf ../poket-reader.smdh
+../poket-reader.3dsx: ../poket-reader.elf ../poket-reader.smdh $(FONT_FILES)
 ../poket-reader.elf: $(OFILES) ../Makefile
 $(OFILES): ../Makefile
+
+romfs/fonts:
+	@mkdir -p $@
+
+reader-codepoints.txt: ../assets/fonts/codepoints.awk
+	awk -f $< > $@
+
+romfs/fonts/reader-serif.bcfnt: ../assets/fonts/Tinos-Regular.ttf reader-codepoints.txt | romfs/fonts
+	mkbcfnt -s 20 -w reader-codepoints.txt -o $@ $<
+
+romfs/fonts/OFL.txt: ../assets/fonts/OFL.txt | romfs/fonts
+	cp $< $@
 
 -include $(OFILES:.o=.d)
 

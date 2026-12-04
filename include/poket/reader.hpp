@@ -40,6 +40,14 @@ struct Layout {
 
 using GlyphAdvance = std::function<float(char32_t)>;
 
+struct Character {
+    char32_t code;
+    std::string_view utf8;
+    std::size_t bytes;
+};
+
+Character decodeUtf8(std::string_view input);
+
 std::vector<Page> paginate(const std::vector<epub::Block>& chapter, const Layout& layout,
                            const GlyphAdvance& advance);
 
@@ -54,8 +62,10 @@ public:
     std::size_t chapterIndex() const { return chapterIndex_; }
     std::size_t chapterCount() const { return book_.spine().size(); }
     const epub::Metadata& metadata() const { return book_.metadata(); }
+    const Layout& layout() const { return layout_; }
     Location location() const;
     bool seek(const Location& location);
+    void reflow(GlyphAdvance advance, Layout layout);
 
     bool previousPage();
     bool nextPage();
@@ -71,6 +81,7 @@ private:
     std::vector<Page> pages_;
     std::size_t chapterIndex_ = 0;
     std::size_t pageIndex_ = 0;
+    Position anchor_;
 };
 
 } // namespace poket::reader

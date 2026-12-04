@@ -2,7 +2,7 @@
 
 Your library in your pocket.
 
-Poket Reader es un proyecto de lector EPUB para Nintendo 3DS. La versión 0.0.1 incluye una biblioteca local con portadas, progreso, marcadores y navegación entre páginas y capítulos.
+Poket Reader es un proyecto de lector EPUB para Nintendo 3DS. La versión 0.0.1 incluye biblioteca local, progreso, marcadores y ajustes de lectura.
 
 ## Compilar en Windows
 
@@ -16,7 +16,7 @@ make
 
 Si clonaste el proyecto en otro lugar, usa la ruta de tu copia. `make` genera `poket-reader.3dsx` en la raíz y `make clean` elimina los archivos de compilación.
 
-El Makefile usa las reglas oficiales de devkitPro, C++17 y la arquitectura ARMv6K de la familia Nintendo 3DS.
+El Makefile usa las reglas oficiales de devkitPro, C++17 y la arquitectura ARMv6K de la familia Nintendo 3DS. Usa `mkbcfnt` para convertir la fuente serif y la incluye junto con su licencia dentro del RomFS del `.3dsx`.
 
 ## Núcleo de la aplicación
 
@@ -47,6 +47,18 @@ El motor mide los glifos de la fuente del sistema, ajusta por palabras y pagina 
 - **Remove from library** pide confirmación, quita la ficha y sus datos asociados, y conserva el EPUB en su carpeta original.
 - El estado se guarda en `sdmc:/3ds/poket-reader/data/library.xml`. La biblioteca reutiliza pugixml para validar las copias al abrirlas. Para guardar, escribe una copia temporal completa y conserva la versión anterior como respaldo. Admite hasta 128 libros y 16 marcadores por libro.
 - Las fichas muestran portadas PNG y JPEG de hasta 2 MiB, 4.096 píxeles por eje y 3.145.728 píxeles en total. Se reducen a un máximo de 96 × 128 antes de subirlas a la GPU. La decodificación usa [stb_image](https://github.com/nothings/stb/blob/f58f558c120e9b32c217290b80bad1a0729fbb2c/stb_image.h), con la licencia MIT incluida en el propio archivo.
+
+## Personalización
+
+Abre **Settings** en la biblioteca o pulsa **X** durante la lectura. En la pantalla de ajustes, usa **↑/↓** para elegir una opción, **←/→** o **A** para cambiar su valor y **B** para regresar. Tocar una fila también cambia su valor. La pantalla superior muestra una vista previa.
+
+- **Theme** aplica el tema claro, oscuro o sepia a ambas pantallas.
+- **Typeface** alterna entre la sans serif del sistema y la serif incluida. Los caracteres que faltan en la serif se buscan en la fuente del sistema.
+- **Text size**, **Margins** y **Line spacing** ofrecen tres valores cada uno. **Reset defaults** restaura los valores iniciales.
+
+Los ajustes se aplican de inmediato y se guardan en el mismo archivo de estado de la biblioteca, con su mecanismo de respaldo. Las bibliotecas de versiones anteriores reciben los valores por defecto. Al cambiar el diseño durante la lectura, el lector repagina el capítulo y conserva la ubicación dentro del contenido.
+
+La serif se genera con un subconjunto de [Tinos Regular](https://github.com/google/fonts/tree/84b6886414da172f80f966b3789c8271d39f3578/ofl/tinos) que incluye las letras latinas, griegas y cirílicas disponibles en esos rangos, además de signos de puntuación. La licencia SIL Open Font License 1.1 se incluye en `assets/fonts/OFL.txt` y en el RomFS. [Licencia original de Tinos](https://github.com/googlefonts/tinos/blob/3b4482a99b80ea5fc75f187b1be3120a3f5905b3/OFL.txt).
 
 ## Prueba de escritorio
 
@@ -98,3 +110,4 @@ La prueba comprueba la creación de un directorio, el arranque repetido, el conf
 4. Abre el libro y cambia de página con **L/R** o con los botones táctiles. Guarda un marcador con **SELECT**. Usa **Y** para abrir la lista y volver a ese punto.
 5. Sal con **START**. Vuelve a abrir Poket Reader, selecciona el libro al principio de la lista y comprueba que **Resume reading** restaure la posición.
 6. En la ficha, elige **Remove from library** y confirma la acción. Comprueba que el libro desaparezca de la biblioteca y siga disponible en **Browse SD card**.
+7. Durante la lectura, pulsa **X**. Cambia el tema, la fuente, el tamaño, los márgenes y el interlineado. Vuelve con **B** y comprueba que el pasaje anterior siga visible. Reinicia la aplicación y confirma que los ajustes se conservaron.

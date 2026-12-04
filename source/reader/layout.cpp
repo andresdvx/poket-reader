@@ -5,15 +5,9 @@
 #include <utility>
 
 namespace poket::reader {
-namespace {
 
-struct Character {
-    char32_t code;
-    std::string_view utf8;
-    std::size_t bytes;
-};
-
-Character decode(std::string_view input) {
+Character decodeUtf8(std::string_view input) {
+    if (input.empty()) return {0, {}, 0};
     const auto first = static_cast<unsigned char>(input.front());
     if (first < 0x80) return {first, input.substr(0, 1), 1};
     const Character replacement{0xFFFD, u8"\uFFFD", 1};
@@ -29,6 +23,8 @@ Character decode(std::string_view input) {
         || (code >= 0xD800 && code <= 0xDFFF) || code > 0x10FFFF) return replacement;
     return {code, input.substr(0, size), size};
 }
+
+namespace {
 
 struct Glyph {
     std::string_view text;
@@ -90,7 +86,7 @@ private:
 
     void addText(std::string_view text, Position position, bool bold, bool italic) {
         while (position.byte < text.size()) {
-            const auto glyph = decode(text.substr(position.byte));
+            const auto glyph = decodeUtf8(text.substr(position.byte));
             if (glyph.code == U' ' || glyph.code == U'\t' || glyph.code == U'\n'
                 || glyph.code == U'\r') {
                 flushWord();

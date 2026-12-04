@@ -18,11 +18,12 @@ struct ButtonBindings {
     u32 addBookmark = KEY_SELECT;
     u32 bookmarks = KEY_Y;
     u32 remove = KEY_X;
+    u32 settings = KEY_X;
 };
 
 enum class Action {
     Select, Back, Exit, Previous, Next, PreviousPage, NextPage, PreviousChapter, NextChapter,
-    AddBookmark, Bookmarks, Remove
+    AddBookmark, Bookmarks, Remove, Settings
 };
 
 class InputManager {

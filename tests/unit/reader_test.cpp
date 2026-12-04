@@ -1,6 +1,8 @@
 #include <poket/reader.hpp>
+#include <poket/preferences.hpp>
 
 #include <iostream>
+#include <tuple>
 
 using namespace poket;
 
@@ -53,6 +55,23 @@ void checkSession(const std::string& fixtures) {
     check(session.chapterCount() == 2 && session.pageCount() > 1, "reader fixture spans pages");
     check(!session.previousPage() && !session.previousChapter(), "start bounds");
     check(session.nextPage() && session.pageIndex() == 1, "next page");
+    const auto originalPageCount = session.pageCount();
+    const auto anchor = session.location();
+    const auto order = [](const reader::Position& position) {
+        return std::tie(position.block, position.run, position.byte);
+    };
+    Preferences settings;
+    settings.size = Level::High;
+    settings.margins = Level::High;
+    settings.spacing = Level::High;
+    session.reflow(advance, readingLayout(settings));
+    check(session.pageCount() > originalPageCount, "preferences repaginate the chapter");
+    check(session.location().chapter == anchor.chapter &&
+          order(session.location().position) == order(anchor.position) &&
+          order(session.page().start) <= order(anchor.position), "reflow retains source anchor");
+    session.reflow(advance, readingLayout({}));
+    check(session.pageIndex() == 1 && session.pageCount() == originalPageCount,
+          "repeated reflow returns to the original page");
     check(session.nextChapter() && session.chapterIndex() == 1 && session.pageIndex() == 0,
           "next chapter");
     check(!session.nextChapter() && !session.nextPage(), "end bounds");

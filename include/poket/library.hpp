@@ -1,6 +1,6 @@
 #pragma once
 
-#include <poket/reader.hpp>
+#include <poket/preferences.hpp>
 #include <cstdint>
 #include <optional>
 
@@ -20,6 +20,8 @@ class Library {
 public:
     explicit Library(std::string directory);
     const std::vector<LibraryBook>& books() const { return books_; }
+    const Preferences& preferences() const { return preferences_; }
+    void setPreferences(Preferences preferences);
     std::optional<std::size_t> find(const std::string& path) const;
     std::size_t add(const std::string& path, const epub::Metadata& metadata);
     void remove(std::size_t index);
@@ -33,6 +35,7 @@ public:
 private:
     std::string file_;
     std::vector<LibraryBook> books_;
+    Preferences preferences_;
     std::uint64_t latest_ = 0;
     bool primaryValid_ = false;
     bool recovered_ = false;

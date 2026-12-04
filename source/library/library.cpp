@@ -61,6 +61,15 @@ bool readLocation(pugi::xml_node node, reader::Location& location) {
         && location.position.byte <= 512 * 1024;
 }
 
+template<typename Choice>
+Choice readChoice(pugi::xml_node node, const char* key, Choice fallback, Choice last) {
+    unsigned value = 0;
+    if (number(node.attribute(key), value) && value <= static_cast<unsigned>(last)) {
+        return static_cast<Choice>(value);
+    }
+    return fallback;
+}
+
 void writeLocation(pugi::xml_node node, const reader::Location& location) {
     node.append_attribute("chapter") = location.chapter.c_str();
     node.append_attribute("block") = static_cast<unsigned>(location.position.block);
@@ -68,7 +77,7 @@ void writeLocation(pugi::xml_node node, const reader::Location& location) {
     node.append_attribute("byte") = static_cast<unsigned>(location.position.byte);
 }
 
-bool readSnapshot(const std::string& path, std::vector<LibraryBook>& books) {
+bool readSnapshot(const std::string& path, std::vector<LibraryBook>& books, Preferences& preferences) {
     std::unique_ptr<std::FILE, CloseFile> file(std::fopen(path.c_str(), "rb"));
     if (!file || std::fseek(file.get(), 0, SEEK_END) != 0) return false;
     const long length = std::ftell(file.get());
@@ -113,6 +122,14 @@ bool readSnapshot(const std::string& path, std::vector<LibraryBook>& books) {
         parsed.push_back(std::move(book));
     }
     books = std::move(parsed);
+    const Preferences defaults;
+    preferences = {
+        readChoice(root, "theme", defaults.theme, Theme::Sepia),
+        readChoice(root, "typeface", defaults.typeface, Typeface::Serif),
+        readChoice(root, "size", defaults.size, Level::High),
+        readChoice(root, "margins", defaults.margins, Level::High),
+        readChoice(root, "spacing", defaults.spacing, Level::High)
+    };
     return true;
 }
 
@@ -140,13 +157,19 @@ bool removeIfPresent(const std::string& path) {
 } // namespace
 
 Library::Library(std::string directory) : file_(std::move(directory) + "/library.xml") {
-    primaryValid_ = readSnapshot(file_, books_);
+    primaryValid_ = readSnapshot(file_, books_, preferences_);
     if (!primaryValid_) {
-        recovered_ = readSnapshot(file_ + ".bak", books_) || readSnapshot(file_ + ".tmp", books_)
-            || readSnapshot(file_ + ".new", books_);
+        recovered_ = readSnapshot(file_ + ".bak", books_, preferences_)
+            || readSnapshot(file_ + ".tmp", books_, preferences_)
+            || readSnapshot(file_ + ".new", books_, preferences_);
         dirty_ = recovered_;
     }
     for (const auto& book : books_) latest_ = std::max(latest_, book.recent);
+}
+
+void Library::setPreferences(Preferences preferences) {
+    preferences_ = preferences;
+    dirty_ = true;
 }
 
 std::optional<std::size_t> Library::find(const std::string& path) const {
@@ -216,6 +239,11 @@ bool Library::save() {
     pugi::xml_document document;
     auto root = document.append_child("library");
     root.append_attribute("version") = "1";
+    root.append_attribute("theme") = static_cast<unsigned>(preferences_.theme);
+    root.append_attribute("typeface") = static_cast<unsigned>(preferences_.typeface);
+    root.append_attribute("size") = static_cast<unsigned>(preferences_.size);
+    root.append_attribute("margins") = static_cast<unsigned>(preferences_.margins);
+    root.append_attribute("spacing") = static_cast<unsigned>(preferences_.spacing);
     for (const auto& book : books_) {
         auto node = root.append_child("book");
         node.append_attribute("path") = book.path.c_str();

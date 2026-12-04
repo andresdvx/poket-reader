@@ -1,10 +1,11 @@
 #include <poket/menu.hpp>
+#include <algorithm>
 #include <cstdio>
 
 namespace poket {
 namespace {
 
-struct Theme {
+struct Palette {
     u32 paper = C2D_Color32(247, 241, 226, 255);
     u32 surface = C2D_Color32(235, 226, 205, 255);
     u32 ink = C2D_Color32(42, 44, 35, 255);
@@ -13,6 +14,23 @@ struct Theme {
     u32 line = C2D_Color32(193, 181, 151, 255);
     u32 warning = C2D_Color32(135, 49, 32, 255);
 };
+
+const Palette& palette(Theme theme) {
+    static const Palette sepia;
+    static const Palette light{
+        C2D_Color32(250, 250, 246, 255), C2D_Color32(231, 235, 227, 255),
+        C2D_Color32(30, 38, 30, 255), C2D_Color32(78, 88, 76, 255),
+        C2D_Color32(61, 86, 61, 255), C2D_Color32(173, 185, 172, 255),
+        C2D_Color32(142, 47, 36, 255)};
+    static const Palette dark{
+        C2D_Color32(28, 32, 29, 255), C2D_Color32(39, 45, 41, 255),
+        C2D_Color32(236, 241, 230, 255), C2D_Color32(182, 194, 179, 255),
+        C2D_Color32(175, 200, 155, 255), C2D_Color32(109, 127, 106, 255),
+        C2D_Color32(255, 163, 145, 255)};
+    if (theme == Theme::Light) return light;
+    if (theme == Theme::Dark) return dark;
+    return sepia;
+}
 
 struct Rect {
     int x, y, width, height;
@@ -23,7 +41,6 @@ struct Rect {
     }
 };
 
-const Theme theme;
 constexpr Rect primaryButton{24, 85, 272, 44};
 constexpr Rect exitButton{24, 139, 272, 44};
 constexpr Rect readerPreviousPage{24, 43, 128, 35};
@@ -32,7 +49,8 @@ constexpr Rect readerPreviousChapter{24, 84, 128, 35};
 constexpr Rect readerNextChapter{168, 84, 128, 35};
 constexpr Rect readerAddBookmark{24, 125, 128, 35};
 constexpr Rect readerBookmarks{168, 125, 128, 35};
-constexpr Rect readerBack{24, 166, 272, 35};
+constexpr Rect readerBack{24, 166, 128, 35};
+constexpr Rect readerSettings{168, 166, 128, 35};
 constexpr std::size_t listRows = 4;
 constexpr unsigned coverSize = 128;
 
@@ -44,7 +62,7 @@ void fill(Rect rect, u32 color) {
     C2D_DrawRectSolid(rect.x, rect.y, 0, rect.width, rect.height, color);
 }
 
-void drawBook(int x, int y) {
+void drawBook(int x, int y, const Palette& theme) {
     fill({x, y, 64, 48}, theme.olive);
     fill({x + 4, y + 4, 26, 39}, theme.paper);
     fill({x + 34, y + 4, 26, 39}, theme.paper);
@@ -74,12 +92,19 @@ MenuView::MenuView() {
     textBuffer_ = C2D_TextBufNew(4096);
     if (!top_ || !bottom_ || !textBuffer_) {
         error_ = "Screen or text buffer allocation failed";
+        return;
     }
+    romfsReady_ = R_SUCCEEDED(romfsInit());
+    if (romfsReady_) serif_ = C2D_FontLoad("romfs:/fonts/reader-serif.bcfnt");
+    if (serif_) C2D_FontSetFilter(serif_, GPU_LINEAR, GPU_LINEAR);
+    else std::fprintf(stderr, "[Poket Reader] Could not load the bundled serif font\n");
 }
 
 MenuView::~MenuView() {
     if (c3dReady_) C3D_FrameSync();
     if (hasCoverTexture_) C3D_TexDelete(&coverTexture_);
+    if (serif_) C2D_FontFree(serif_);
+    if (romfsReady_) romfsExit();
     if (textBuffer_) C2D_TextBufDelete(textBuffer_);
     if (bottom_) C3D_RenderTargetDelete(bottom_);
     if (top_) C3D_RenderTargetDelete(top_);
@@ -110,12 +135,24 @@ std::optional<ReaderChoice> MenuView::readerHitTest(touchPosition touch) {
     if (readerAddBookmark.contains(touch)) return ReaderChoice::AddBookmark;
     if (readerBookmarks.contains(touch)) return ReaderChoice::Bookmarks;
     if (readerBack.contains(touch)) return ReaderChoice::Back;
+    if (readerSettings.contains(touch)) return ReaderChoice::Settings;
     return std::nullopt;
 }
 
-float MenuView::glyphAdvance(char32_t code) {
-    const int glyph = fontGlyphIndexFromCodePoint(nullptr, code);
-    const auto* metrics = glyph >= 0 ? fontGetCharWidthInfo(nullptr, glyph) : nullptr;
+reader::GlyphAdvance MenuView::measure(Typeface typeface) const {
+    return [this, typeface](char32_t code) { return advance(fontFor(typeface, code), code); };
+}
+
+C2D_Font MenuView::fontFor(Typeface typeface, char32_t code) const {
+    if (typeface != Typeface::Serif || !serif_) return nullptr;
+    const int glyph = C2D_FontGlyphIndexFromCodePoint(serif_, code);
+    if (glyph < 0 || glyph == C2D_FontGetInfo(serif_)->alterCharIndex) return nullptr;
+    return serif_;
+}
+
+float MenuView::advance(C2D_Font font, char32_t code) {
+    const int glyph = C2D_FontGlyphIndexFromCodePoint(font, code);
+    const auto* metrics = glyph >= 0 ? C2D_FontGetCharWidthInfo(font, glyph) : nullptr;
     return metrics ? metrics->charWidth : 12;
 }
 
@@ -140,11 +177,12 @@ void MenuView::text(const char* label, float x, float y, float scale, u32 color,
 bool MenuView::drawHome(bool exitFocused, const char* notice) {
     if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
     C2D_TextBufClear(textBuffer_);
+    const auto& theme = palette(preferences_.theme);
     C2D_TargetClear(top_, theme.paper);
     C2D_SceneBegin(top_);
     fill({0, 0, 400, 8}, theme.olive);
     fill({32, 198, 336, 1}, theme.line);
-    drawBook(168, 49);
+    drawBook(168, 49, theme);
 
     text("POKET READER", 0, 111, 1.05f, theme.ink, 400);
     text("Your library in your pocket.", 0, 151, 0.62f, theme.muted, 400);
@@ -155,7 +193,7 @@ bool MenuView::drawHome(bool exitFocused, const char* notice) {
     fill({0, 0, 320, 62}, theme.paper);
     fill({0, 62, 320, 1}, theme.line);
     text("Welcome to Poket Reader!", 24, 20, 0.69f, theme.ink);
-    const auto button = [this](Rect bounds, bool selected, const char* label) {
+    const auto button = [this, &theme](Rect bounds, bool selected, const char* label) {
         fill(bounds, selected ? theme.olive : theme.line);
         text(label, bounds.x, bounds.y + 11, 0.62f, selected ? theme.paper : theme.ink, bounds.width);
     };
@@ -201,7 +239,7 @@ void MenuView::setCover(const std::optional<Cover>& cover) {
 
 void MenuView::drawCover() {
     if (!showCover_) {
-        drawBook(295, 85);
+        drawBook(295, 85, palette(preferences_.theme));
         return;
     }
     const C2D_Image image{&coverTexture_, &coverRegion_};
@@ -211,13 +249,24 @@ void MenuView::drawCover() {
 bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* notice) {
     if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
     C2D_TextBufClear(textBuffer_);
+    const auto& theme = palette(preferences_.theme);
     C2D_TargetClear(top_, theme.paper);
     C2D_SceneBegin(top_);
     fill({0, 0, 400, 8}, theme.olive);
-    const float width = page.showCover ? 226 : 352;
-    text(page.title.c_str(), 24, 70, 0.9f, theme.ink, 0, width);
-    text(page.subtitle.c_str(), 24, 115, 0.55f, theme.muted, 0, width);
-    if (page.showCover) drawCover();
+    if (page.showReadingPreview) {
+        text("Reading preview", 24, 10, 0.47f, theme.muted);
+        fill({24, 28, 352, 1}, theme.line);
+        const auto layout = readingLayout(preferences_);
+        const std::vector<epub::Block> sample{{0, {{epub::RunKind::Text,
+            u8"Café en la montaña. La primera luz del día cruzó la ventana y cayó sobre las páginas abiertas."}}}};
+        const auto preview = reader::paginate(sample, layout, measure(preferences_.typeface));
+        drawReadingText(preview.front(), layout);
+    } else {
+        const float width = page.showCover ? 226 : 352;
+        text(page.title.c_str(), 24, 70, 0.9f, theme.ink, 0, width);
+        text(page.subtitle.c_str(), 24, 115, 0.55f, theme.muted, 0, width);
+        if (page.showCover) drawCover();
+    }
 
     C2D_TargetClear(bottom_, theme.surface);
     C2D_SceneBegin(bottom_);
@@ -247,10 +296,60 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
     return true;
 }
 
+void MenuView::drawReadingText(const reader::Page& page, const reader::Layout& layout) {
+    const auto& theme = palette(preferences_.theme);
+    for (const auto& fragment : page.fragments) {
+        C3D_Mtx transform;
+        const float x = (400 - layout.width) / 2 + fragment.x;
+        const float y = (240 - layout.height) / 2 + fragment.y;
+        if (fragment.italic) {
+            C2D_ViewSave(&transform);
+            C2D_ViewTranslate(x + 2, y);
+            C2D_ViewShear(-0.13f, 0);
+        }
+        const float left = fragment.italic ? 0 : x;
+        const float top = fragment.italic ? 0 : y;
+        const auto drawRun = [&](C2D_Font font, const char* text, float offset) {
+            C2D_Text glyphs{};
+            C2D_TextFontParse(&glyphs, font, textBuffer_, text);
+            C2D_TextOptimize(&glyphs);
+            C2D_DrawText(&glyphs, C2D_WithColor, left + offset, top, 0,
+                         fragment.scale, fragment.scale, theme.ink);
+            if (fragment.bold) {
+                C2D_DrawText(&glyphs, C2D_WithColor, left + offset + 0.65f, top, 0,
+                             fragment.scale, fragment.scale, theme.ink);
+            }
+        };
+        if (preferences_.typeface == Typeface::System || !serif_) {
+            drawRun(nullptr, fragment.text.c_str(), 0);
+        } else {
+            std::string_view remaining(fragment.text);
+            float offset = 0;
+            std::string group;
+            while (!remaining.empty()) {
+                const auto first = reader::decodeUtf8(remaining);
+                const auto font = fontFor(Typeface::Serif, first.code);
+                const auto start = remaining.data();
+                float width = 0;
+                do {
+                    const auto glyph = reader::decodeUtf8(remaining);
+                    if (fontFor(Typeface::Serif, glyph.code) != font) break;
+                    width += std::clamp(advance(font, glyph.code) * fragment.scale, 2.0f, layout.width);
+                    remaining.remove_prefix(glyph.bytes);
+                } while (!remaining.empty());
+                group.assign(start, remaining.data() - start);
+                drawRun(font, group.c_str(), offset);
+                offset += width;
+            }
+        }
+        if (fragment.italic) C2D_ViewRestore(&transform);
+    }
+}
+
 bool MenuView::drawReader(const reader::Session& session, const char* notice) {
     if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
     C2D_TextBufClear(textBuffer_);
-
+    const auto& theme = palette(preferences_.theme);
     C2D_TargetClear(top_, theme.paper);
     C2D_SceneBegin(top_);
     std::string title = session.title().substr(0, 44);
@@ -263,27 +362,7 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
     }
     text(title.c_str(), 28, 8, 0.46f, theme.muted, 0, 344);
     fill({28, 28, 344, 1}, theme.line);
-    for (const auto& fragment : session.page().fragments) {
-        C3D_Mtx transform;
-        const float x = 28 + fragment.x;
-        const float y = 34 + fragment.y;
-        if (fragment.italic) {
-            C2D_ViewSave(&transform);
-            C2D_ViewTranslate(x + 2, y);
-            C2D_ViewShear(-0.13f, 0);
-        }
-        const float left = fragment.italic ? 0 : x;
-        const float top = fragment.italic ? 0 : y;
-        C2D_Text glyphs{};
-        C2D_TextParse(&glyphs, textBuffer_, fragment.text.c_str());
-        C2D_TextOptimize(&glyphs);
-        C2D_DrawText(&glyphs, C2D_WithColor, left, top, 0, fragment.scale, fragment.scale, theme.ink);
-        if (fragment.bold) {
-            C2D_DrawText(&glyphs, C2D_WithColor, left + 0.65f, top, 0,
-                         fragment.scale, fragment.scale, theme.ink);
-        }
-        if (fragment.italic) C2D_ViewRestore(&transform);
-    }
+    drawReadingText(session.page(), session.layout());
     char progress[64];
     std::snprintf(progress, sizeof(progress), "Chapter %zu/%zu     Page %zu/%zu",
                   session.chapterIndex() + 1, session.chapterCount(),
@@ -294,7 +373,7 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
     C2D_TargetClear(bottom_, theme.surface);
     C2D_SceneBegin(bottom_);
     text("Reading", 24, 15, 0.7f, theme.ink);
-    const auto control = [this](Rect bounds, const char* label, bool enabled) {
+    const auto control = [this, &theme](Rect bounds, const char* label, bool enabled) {
         fill(bounds, enabled ? theme.olive : theme.line);
         text(label, bounds.x, bounds.y + 10, 0.46f, enabled ? theme.paper : theme.ink, bounds.width);
     };
@@ -306,7 +385,8 @@ bool MenuView::drawReader(const reader::Session& session, const char* notice) {
     control(readerNextChapter, "Next chapter", hasNextChapter);
     control(readerAddBookmark, "SELECT  Add mark", true);
     control(readerBookmarks, "Y  Bookmarks", true);
-    control(readerBack, "B  Back to library", true);
+    control(readerBack, "B  Library", true);
+    control(readerSettings, "X  Settings", true);
     text(notice ? notice : "D-pad Left/Right  Chapter     START  Exit",
          0, 206, 0.42f, notice ? theme.warning : theme.muted, 320);
     C3D_FrameEnd(0);

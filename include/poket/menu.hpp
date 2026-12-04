@@ -2,12 +2,14 @@
 
 #include <citro2d.h>
 #include <poket/cover.hpp>
-#include <poket/reader.hpp>
+#include <poket/preferences.hpp>
 #include <optional>
 
 namespace poket {
 
-enum class ReaderChoice { PreviousPage, NextPage, PreviousChapter, NextChapter, Back, AddBookmark, Bookmarks };
+enum class ReaderChoice {
+    PreviousPage, NextPage, PreviousChapter, NextChapter, Back, AddBookmark, Bookmarks, Settings
+};
 
 struct ListRow {
     std::string label;
@@ -20,6 +22,7 @@ struct ListPage {
     std::vector<ListRow> rows;
     const char* hint = "A Select     B Back";
     bool showCover = false;
+    bool showReadingPreview = false;
 };
 
 class MenuView {
@@ -34,7 +37,9 @@ public:
     bool drawList(const ListPage& page, std::size_t selected, const char* notice);
     bool drawReader(const reader::Session& session, const char* notice);
     void setCover(const std::optional<Cover>& cover);
-    static float glyphAdvance(char32_t code);
+    void setPreferences(Preferences preferences) { preferences_ = preferences; }
+    bool serifAvailable() const { return serif_ != nullptr; }
+    reader::GlyphAdvance measure(Typeface typeface) const;
     static std::optional<bool> homeHitTest(touchPosition touch);
     static std::optional<std::size_t> listHitTest(touchPosition touch, std::size_t selected, std::size_t size);
     static std::optional<ReaderChoice> readerHitTest(touchPosition touch);
@@ -43,12 +48,18 @@ private:
     void text(const char* label, float x, float y, float scale, u32 color,
               float centerWidth = 0, float maxWidth = 0);
     void drawCover();
+    C2D_Font fontFor(Typeface typeface, char32_t code) const;
+    static float advance(C2D_Font font, char32_t code);
+    void drawReadingText(const reader::Page& page, const reader::Layout& layout);
 
+    Preferences preferences_;
     bool c3dReady_ = false;
     bool c2dReady_ = false;
     C3D_RenderTarget* top_ = nullptr;
     C3D_RenderTarget* bottom_ = nullptr;
     C2D_TextBuf textBuffer_ = nullptr;
+    C2D_Font serif_ = nullptr;
+    bool romfsReady_ = false;
     C3D_Tex coverTexture_{};
     Tex3DS_SubTexture coverRegion_{};
     bool hasCoverTexture_ = false;

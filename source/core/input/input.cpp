@@ -23,6 +23,7 @@ bool InputManager::pressed(Action action) const {
         case Action::AddBookmark: return (pressed_ & bindings_.addBookmark) != 0;
         case Action::Bookmarks: return (pressed_ & bindings_.bookmarks) != 0;
         case Action::Remove: return (pressed_ & bindings_.remove) != 0;
+        case Action::Settings: return (pressed_ & bindings_.settings) != 0;
     }
     return false;
 }

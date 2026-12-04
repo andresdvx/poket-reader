@@ -6,11 +6,13 @@
 #include <poket/menu.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <numeric>
 #include <sys/stat.h>
+#include <tuple>
 
 namespace poket {
 namespace {
@@ -18,7 +20,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 constexpr std::string_view sdRoot = "sdmc:/";
 
-enum class Screen { Home, Library, Browser, Details, ConfirmRemove, Reading, Bookmarks };
+enum class Screen { Home, Library, Browser, Details, ConfirmRemove, Reading, Bookmarks, Settings };
+constexpr std::size_t libraryActions = 3;
 
 void onAptEvent(APT_HookType event, void* data) {
     if (event == APTHOOK_ONRESTORE || event == APTHOOK_ONWAKEUP) {
@@ -34,6 +37,7 @@ std::optional<ReaderChoice> readerChoice(const InputManager& input) {
     if (input.pressed(Action::NextChapter)) return ReaderChoice::NextChapter;
     if (input.pressed(Action::AddBookmark)) return ReaderChoice::AddBookmark;
     if (input.pressed(Action::Bookmarks)) return ReaderChoice::Bookmarks;
+    if (input.pressed(Action::Settings)) return ReaderChoice::Settings;
     if (const auto touch = input.touchPressed()) return MenuView::readerHitTest(*touch);
     return std::nullopt;
 }
@@ -42,6 +46,7 @@ class Application {
 public:
     Application(MenuView& view, std::string storage, int storageError)
         : view_(view), library_(std::move(storage)) {
+        view_.setPreferences(library_.preferences());
         if (storageError) notice_ = "SD storage unavailable.";
         if (library_.recovered()) {
             notice_ = "Library recovered from a saved copy.";
@@ -58,6 +63,8 @@ private:
     void openDetails(std::size_t index, const epub::Book* imported = nullptr);
     void openBook(std::size_t index, const reader::Location* bookmark = nullptr);
     void openDirect();
+    std::unique_ptr<reader::Session> startSession(const std::string& path);
+    void adjustSettings(int direction);
     void activate();
     void back();
     void read(ReaderChoice choice);
@@ -98,7 +105,7 @@ void Application::updateList() {
         case Screen::Library:
             list_.title = "Library";
             list_.subtitle = books.empty() ? "Browse the SD card to add a book." : "Recently opened books appear first.";
-            list_.rows = {{"Browse SD card", {}}, {"Open read.epub", {}}};
+            list_.rows = {{"Browse SD card", {}}, {"Open read.epub", {}}, {"Settings", {}}};
             order_.resize(books.size());
             std::iota(order_.begin(), order_.end(), 0);
             std::stable_sort(order_.begin(), order_.end(), [&books](auto left, auto right) {
@@ -148,6 +155,24 @@ void Application::updateList() {
             }
             break;
         }
+        case Screen::Settings: {
+            const auto& prefs = library_.preferences();
+            constexpr std::array themes{"Light", "Dark", "Sepia"};
+            constexpr std::array sizes{"Small", "Medium", "Large"};
+            constexpr std::array margins{"Narrow", "Standard", "Wide"};
+            constexpr std::array spacing{"Compact", "Standard", "Loose"};
+            list_.title = "Reading settings";
+            list_.hint = "Left/Right Change     A Next value     B Back";
+            list_.showReadingPreview = true;
+            list_.rows = {{"Theme", themes.at(static_cast<unsigned>(prefs.theme))},
+                          {"Typeface", prefs.typeface == Typeface::System ? "System sans" :
+                              view_.serifAvailable() ? "Serif" : "System sans (serif unavailable)"},
+                          {"Text size", sizes.at(static_cast<unsigned>(prefs.size))},
+                          {"Margins", margins.at(static_cast<unsigned>(prefs.margins))},
+                          {"Line spacing", spacing.at(static_cast<unsigned>(prefs.spacing))},
+                          {"Reset defaults", {}}};
+            break;
+        }
         case Screen::Home:
         case Screen::Reading:
             break;
@@ -181,7 +206,7 @@ void Application::openDetails(std::size_t index, const epub::Book* imported) {
 
 void Application::openBook(std::size_t index, const reader::Location* bookmark) {
     const auto& entry = library_.books().at(index);
-    auto session = std::make_unique<reader::Session>(entry.path, MenuView::glyphAdvance);
+    auto session = startSession(entry.path);
     const auto* target = bookmark ? bookmark : entry.progress ? &*entry.progress : nullptr;
     bool restored = true;
     try {
@@ -212,12 +237,50 @@ void Application::openDirect() {
         openBook(*index);
         return;
     }
-    auto session = std::make_unique<reader::Session>(path, MenuView::glyphAdvance);
+    auto session = startSession(path);
     currentBook_ = library_.add(path, session->metadata());
     library_.opened(currentBook_);
     reading_ = std::move(session);
     navigate(Screen::Reading);
     recordProgress();
+    persist();
+}
+
+std::unique_ptr<reader::Session> Application::startSession(const std::string& path) {
+    const auto& prefs = library_.preferences();
+    return std::make_unique<reader::Session>(path, view_.measure(prefs.typeface), readingLayout(prefs));
+}
+
+void Application::adjustSettings(int direction) {
+    const auto current = library_.preferences();
+    auto updated = current;
+    const auto cycle = [direction](auto value, int count) {
+        return static_cast<decltype(value)>((static_cast<int>(value) + direction + count) % count);
+    };
+    switch (selected_) {
+        case 0: updated.theme = cycle(current.theme, 3); break;
+        case 1:
+            if (!view_.serifAvailable()) {
+                notice_ = "Serif font is unavailable in this package.";
+                return;
+            }
+            updated.typeface = cycle(current.typeface, 2);
+            break;
+        case 2: updated.size = cycle(current.size, 3); break;
+        case 3: updated.margins = cycle(current.margins, 3); break;
+        case 4: updated.spacing = cycle(current.spacing, 3); break;
+        case 5: updated = {}; break;
+    }
+    const auto typography = [](const Preferences& prefs) {
+        return std::tie(prefs.typeface, prefs.size, prefs.margins, prefs.spacing);
+    };
+    if (reading_ && typography(updated) != typography(current)) {
+        reading_->reflow(view_.measure(updated.typeface), readingLayout(updated));
+        recordProgress();
+    }
+    library_.setPreferences(updated);
+    view_.setPreferences(updated);
+    updateList();
     persist();
 }
 
@@ -228,8 +291,10 @@ void Application::activate() {
                 openDirectory(std::string(sdRoot));
             } else if (selected_ == 1) {
                 openDirect();
+            } else if (selected_ == 2) {
+                navigate(Screen::Settings);
             } else {
-                openDetails(order_.at(selected_ - 2));
+                openDetails(order_.at(selected_ - libraryActions));
             }
             break;
         case Screen::Browser:
@@ -277,6 +342,7 @@ void Application::activate() {
             }
             break;
         }
+        case Screen::Settings: adjustSettings(1); break;
         case Screen::Home:
         case Screen::Reading:
             break;
@@ -298,6 +364,7 @@ void Application::back() {
             navigate(Screen::Library);
             break;
         case Screen::Bookmarks: navigate(reading_ ? Screen::Reading : Screen::Details); break;
+        case Screen::Settings: navigate(reading_ ? Screen::Reading : Screen::Library); break;
         case Screen::Home: break;
     }
 }
@@ -334,6 +401,7 @@ void Application::read(ReaderChoice choice) {
         case ReaderChoice::NextChapter: changed = reading_->nextChapter(); break;
         case ReaderChoice::Back: back(); break;
         case ReaderChoice::Bookmarks: navigate(Screen::Bookmarks); break;
+        case ReaderChoice::Settings: navigate(Screen::Settings); break;
         case ReaderChoice::AddBookmark:
             if (library_.addBookmark(currentBook_, reading_->location())) {
                 persist();
@@ -401,6 +469,11 @@ void Application::loop() {
                     notice_ = nullptr;
                     dirty_ = true;
                     activate();
+                } else if (screen_ == Screen::Settings && selected_ < 5 &&
+                           (input.pressed(Action::PreviousChapter) || input.pressed(Action::NextChapter))) {
+                    notice_ = nullptr;
+                    dirty_ = true;
+                    adjustSettings(input.pressed(Action::PreviousChapter) ? -1 : 1);
                 } else if (screen_ == Screen::Bookmarks && size > 0 && input.pressed(Action::Remove)) {
                     library_.removeBookmark(currentBook_, selected_);
                     selected_ = size > 1 ? std::min(selected_, size - 2) : 0;

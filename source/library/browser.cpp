@@ -66,4 +66,27 @@ std::string browserParent(const std::string& path) {
     return path.substr(0, slash);
 }
 
+std::vector<CatalogEntry> buildCatalog(const Library& library, const std::vector<BrowserEntry>& folder) {
+    const auto& books = library.books();
+    std::vector<CatalogEntry> catalog;
+    std::vector<bool> inFolder(books.size());
+    catalog.reserve(folder.size() + books.size());
+    for (const auto& entry : folder) {
+        if (entry.directory) continue;
+        const auto saved = library.find(entry.path);
+        if (saved) inFolder[*saved] = true;
+        catalog.push_back({entry.path, saved ? books[*saved].title : entry.name.substr(0, entry.name.size() - 5),
+                           saved, true});
+    }
+    for (std::size_t index = 0; index < books.size(); ++index) {
+        if (!inFolder[index]) catalog.push_back({books[index].path, books[index].title, index, false});
+    }
+    std::stable_sort(catalog.begin(), catalog.end(), [&books](const auto& left, const auto& right) {
+        const auto leftRecent = left.savedBook ? books[*left.savedBook].recent : 0;
+        const auto rightRecent = right.savedBook ? books[*right.savedBook].recent : 0;
+        return leftRecent > rightRecent;
+    });
+    return catalog;
+}
+
 } // namespace poket

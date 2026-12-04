@@ -3,6 +3,7 @@
 #include <citro2d.h>
 #include <poket/cover.hpp>
 #include <poket/preferences.hpp>
+#include <array>
 #include <optional>
 
 namespace poket {
@@ -10,6 +11,9 @@ namespace poket {
 enum class ReaderChoice {
     PreviousPage, NextPage, PreviousChapter, NextChapter, Back, AddBookmark, Bookmarks, Settings, Contents
 };
+
+enum class LibraryChoice { Folder, Browse, Details, Refresh, Settings, PreviousPage, NextPage };
+inline constexpr std::size_t listRows = 4;
 
 struct ListRow {
     std::string label;
@@ -23,6 +27,7 @@ struct ListPage {
     const char* hint = "A Select     B Back";
     bool showCover = false;
     bool showReadingPreview = false;
+    bool catalog = false;
 };
 
 class MenuView {
@@ -37,12 +42,14 @@ public:
     bool drawList(const ListPage& page, std::size_t selected, const char* notice);
     bool drawReader(const reader::Session& session, const char* notice);
     void setCover(const std::optional<Cover>& cover);
+    void setCatalogCovers(const std::array<std::optional<Cover>, listRows>& covers);
     void setPreferences(Preferences preferences) { preferences_ = preferences; }
     bool serifAvailable() const { return serif_ != nullptr; }
     reader::GlyphAdvance measure(Typeface typeface) const;
     static std::optional<bool> homeHitTest(touchPosition touch);
     static std::optional<std::size_t> listHitTest(touchPosition touch, std::size_t selected, std::size_t size);
     static std::optional<ReaderChoice> readerHitTest(touchPosition touch);
+    static std::optional<LibraryChoice> libraryHitTest(touchPosition touch);
 
 private:
     void text(const char* label, float x, float y, float scale, u32 color,
@@ -66,6 +73,13 @@ private:
     Tex3DS_SubTexture coverRegion_{};
     bool hasCoverTexture_ = false;
     bool showCover_ = false;
+    struct CatalogTexture {
+        C3D_Tex texture{};
+        Tex3DS_SubTexture region{};
+        bool allocated = false;
+        bool visible = false;
+    };
+    std::array<CatalogTexture, listRows> catalogTextures_{};
     std::string readerImagePath_;
     unsigned readerImageHeight_ = 0;
     const char* error_ = nullptr;

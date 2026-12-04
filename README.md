@@ -24,10 +24,10 @@ El QR apunta al [CIA de la release v0.1.2](https://github.com/andresdvx/poket-re
 
 1. Apaga la 3DS, conecta la SD al ordenador y crea la carpeta `books` en la raíz de la tarjeta.
 2. Copia un archivo `.epub` a esa carpeta. Por ejemplo, extrae `examples/reader.epub` del ZIP de la release y cópialo a `SD:/books/reader.epub`.
-3. Expulsa la SD del ordenador, vuelve a insertarla en la consola y abre **Poket Reader → Open library → Browse SD card**.
-4. Entra en **books** y selecciona el EPUB para añadirlo a la biblioteca. En la ficha, pulsa **Start reading**. Al abrirlo de nuevo, **Resume reading** recupera tu posición.
+3. Expulsa la SD del ordenador, insértala en la consola y abre **Poket Reader → Open library**. Los EPUB de `/books/` aparecen en el catálogo con su título y, cuando está disponible, su portada.
+4. Selecciona un libro con la cruceta y pulsa **A**, o toca su fila, para leerlo. Al volver a abrirlo, Poket Reader recupera tu posición.
 
-El explorador puede abrir libros de otras carpetas de la SD. La biblioteca registra el archivo en su ubicación original, así que conserva el EPUB allí para volver a abrirlo.
+Para cambiar de carpeta, toca **Folder** o pulsa **X**. Navega hasta la carpeta y selecciona **Use this folder**. Poket Reader guarda esa ruta y lista los EPUB que contiene directamente. Pulsa **SELECT** o toca **Refresh** para volver a leer la carpeta. **Browse** sigue disponible para añadir un libro suelto de otra ubicación.
 
 ## Controles
 
@@ -85,11 +85,11 @@ Durante la lectura, **A** abre el índice del EPUB si está disponible. Seleccio
 
 ## Biblioteca y almacenamiento
 
-- En **Library → Browse SD card**, explora las carpetas y selecciona un EPUB para añadirlo. La ficha muestra el título, el autor, la portada disponible y el progreso. **Open read.epub** sigue abriendo `sdmc:/3ds/poket-reader/read.epub`.
+- La biblioteca reúne los EPUB de la carpeta elegida y los libros añadidos anteriormente. Cada fila muestra el título y una portada cuando el EPUB la incluye. Usa **L/R** para avanzar por grupos, **A** para leer y **→** o **Details** para ver la ficha.
 - Los libros abiertos se ordenan del más reciente al más antiguo. El progreso se guarda después de unos segundos sin cambiar de página y al volver a la biblioteca o salir. Se restaura por ruta de capítulo y posición de contenido. El porcentaje es una estimación basada en el capítulo y la página actuales.
 - En el lector, **SELECT** guarda un marcador y **Y** abre la lista. **A** salta a la ubicación y **X** quita el marcador seleccionado. Las dos acciones de lectura también están disponibles en la pantalla táctil.
 - **Remove from library** pide confirmación, quita la ficha y sus datos asociados, y conserva el EPUB en su carpeta original.
-- El estado se guarda en `sdmc:/3ds/poket-reader/data/library.xml`. La biblioteca reutiliza pugixml para validar las copias al abrirlas. Para guardar, escribe una copia temporal completa y conserva la versión anterior como respaldo. Admite hasta 128 libros y 16 marcadores por libro.
+- El estado se guarda en `sdmc:/3ds/poket-reader/data/library.xml`. La biblioteca reutiliza pugixml para validar las copias al abrirlas. Para guardar, escribe una copia temporal completa y conserva la versión anterior como respaldo. Admite hasta 2.048 fichas guardadas y 16 marcadores por libro, con un límite de 2 MiB para el archivo de estado.
 - Las fichas muestran portadas PNG y JPEG de hasta 2 MiB, 4.096 píxeles por eje y 3.145.728 píxeles en total. Se reducen a un máximo de 96 × 128 antes de subirlas a la GPU. La decodificación usa [stb_image](https://github.com/nothings/stb/blob/f58f558c120e9b32c217290b80bad1a0729fbb2c/stb_image.h), con la licencia MIT incluida en el propio archivo.
 
 ## Personalización
@@ -150,10 +150,10 @@ La prueba comprueba la creación de un directorio, el arranque repetido, el conf
 
 1. Copia `poket-reader.3dsx` a `/3ds/poket-reader/poket-reader.3dsx` en la tarjeta SD.
 2. Abre Poket Reader desde Homebrew Launcher. Comprueba que la pantalla superior muestre el nombre, el eslogan y `Version 0.1.0`, y que la inferior muestre el menú.
-3. Copia `build/epub-fixtures/reader.epub`, generado por el comando de pruebas, a una carpeta de la SD. Navega hasta él con **Library → Browse SD card** y selecciónalo. Comprueba que la ficha muestre una portada crema con borde superior e izquierdo verdes.
+3. Copia `build/epub-fixtures/reader.epub`, generado por el comando de pruebas, a `/books/` en la SD. Abre **Library** y comprueba que el libro aparezca con su portada. Cambia la carpeta desde **Folder** y verifica que se recuerde al reiniciar.
 4. Abre el libro y cambia de página con **L/R** o con los botones táctiles. Guarda un marcador con **SELECT**. Usa **Y** para abrir la lista y volver a ese punto.
 5. Sal con **START**. Vuelve a abrir Poket Reader, selecciona el libro al principio de la lista y comprueba que **Resume reading** restaure la posición.
-6. En la ficha, elige **Remove from library** y confirma la acción. Comprueba que el libro desaparezca de la biblioteca y siga disponible en **Browse SD card**.
+6. Añade con **Browse** un libro de otra carpeta. En su ficha, elige **Remove from library** y comprueba que el EPUB siga disponible en el explorador.
 7. Durante la lectura, pulsa **X**. Cambia el tema, la fuente, el tamaño, los márgenes y el interlineado. Vuelve con **B** y comprueba que el pasaje anterior siga visible. Reinicia la aplicación y confirma que los ajustes se conservaron.
 
 Consulta la [matriz de pruebas en hardware](docs/HARDWARE_TESTS.md) para completar la verificación de esta versión y medir el rendimiento en consola.

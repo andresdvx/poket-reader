@@ -52,8 +52,18 @@ constexpr Rect readerBookmarks{168, 125, 128, 35};
 constexpr Rect readerBack{24, 166, 128, 35};
 constexpr Rect readerSettings{168, 166, 128, 35};
 constexpr Rect readerContents{168, 5, 128, 32};
-constexpr std::size_t listRows = 4;
 constexpr unsigned coverSize = 128;
+constexpr Rect libraryPrevious{184, 5, 31, 28};
+constexpr Rect libraryNext{273, 5, 31, 28};
+constexpr std::array libraryButtons{
+    LibraryChoice::Folder, LibraryChoice::Browse, LibraryChoice::Details,
+    LibraryChoice::Refresh, LibraryChoice::Settings
+};
+constexpr std::array libraryLabels{"Folder", "Browse", "Details", "Refresh", "Settings"};
+
+Rect libraryButton(std::size_t index) {
+    return {16 + static_cast<int>(index) * 58, 197, 56, 25};
+}
 
 Rect rowBounds(std::size_t row) {
     return {16, 40 + static_cast<int>(row) * 39, 288, 36};
@@ -103,6 +113,9 @@ MenuView::MenuView() {
 
 MenuView::~MenuView() {
     if (c3dReady_) C3D_FrameSync();
+    for (auto& slot : catalogTextures_) {
+        if (slot.allocated) C3D_TexDelete(&slot.texture);
+    }
     if (hasCoverTexture_) C3D_TexDelete(&coverTexture_);
     if (serif_) C2D_FontFree(serif_);
     if (romfsReady_) romfsExit();
@@ -124,6 +137,15 @@ std::optional<std::size_t> MenuView::listHitTest(touchPosition touch, std::size_
     const auto first = selected / listRows * listRows;
     for (std::size_t row = 0; row < listRows && first + row < size; ++row) {
         if (rowBounds(row).contains(touch)) return first + row;
+    }
+    return std::nullopt;
+}
+
+std::optional<LibraryChoice> MenuView::libraryHitTest(touchPosition touch) {
+    if (libraryPrevious.contains(touch)) return LibraryChoice::PreviousPage;
+    if (libraryNext.contains(touch)) return LibraryChoice::NextPage;
+    for (std::size_t i = 0; i < libraryButtons.size(); ++i) {
+        if (libraryButton(i).contains(touch)) return libraryButtons[i];
     }
     return std::nullopt;
 }
@@ -215,16 +237,17 @@ void MenuView::setCover(const std::optional<Cover>& cover) {
     uploadImage(cover);
 }
 
-void MenuView::uploadImage(const std::optional<Cover>& cover) {
-    showCover_ = false;
-    if (!cover) return;
-    C3D_FrameSync();
-    if (!hasCoverTexture_) {
-        hasCoverTexture_ = C3D_TexInit(&coverTexture_, coverSize, coverSize, GPU_RGB565);
-        if (!hasCoverTexture_) return;
-        C3D_TexSetFilter(&coverTexture_, GPU_LINEAR, GPU_LINEAR);
+namespace {
+
+bool uploadCover(const std::optional<Cover>& cover, C3D_Tex& texture,
+                 Tex3DS_SubTexture& region, bool& allocated) {
+    if (!cover) return false;
+    if (!allocated) {
+        allocated = C3D_TexInit(&texture, coverSize, coverSize, GPU_RGB565);
+        if (!allocated) return false;
+        C3D_TexSetFilter(&texture, GPU_LINEAR, GPU_LINEAR);
     }
-    auto* pixels = static_cast<u16*>(coverTexture_.data);
+    auto* pixels = static_cast<u16*>(texture.data);
     // PICA200 texture memory uses 8x8 tiles with Morton order inside each tile.
     for (unsigned y = 0; y < coverSize; ++y) {
         for (unsigned x = 0; x < coverSize; ++x) {
@@ -238,11 +261,34 @@ void MenuView::uploadImage(const std::optional<Cover>& cover) {
             pixels[address] = cover->pixels[sy * cover->width + sx];
         }
     }
-    C3D_TexFlush(&coverTexture_);
-    coverRegion_ = {static_cast<u16>(cover->width), static_cast<u16>(cover->height),
+    C3D_TexFlush(&texture);
+    region = {static_cast<u16>(cover->width), static_cast<u16>(cover->height),
                     0, 1, cover->width / static_cast<float>(coverSize),
                     1 - cover->height / static_cast<float>(coverSize)};
-    showCover_ = true;
+    return true;
+}
+
+void drawFittedCover(C2D_Image image, Rect bounds) {
+    const auto scale = std::min(static_cast<float>(bounds.width) / image.subtex->width,
+                                static_cast<float>(bounds.height) / image.subtex->height);
+    C2D_DrawImageAt(image, bounds.x + (bounds.width - image.subtex->width * scale) / 2,
+                    bounds.y + (bounds.height - image.subtex->height * scale) / 2, 0,
+                    nullptr, scale, scale);
+}
+
+} // namespace
+
+void MenuView::uploadImage(const std::optional<Cover>& cover) {
+    if (cover) C3D_FrameSync();
+    showCover_ = uploadCover(cover, coverTexture_, coverRegion_, hasCoverTexture_);
+}
+
+void MenuView::setCatalogCovers(const std::array<std::optional<Cover>, listRows>& covers) {
+    C3D_FrameSync();
+    for (std::size_t i = 0; i < covers.size(); ++i) {
+        auto& slot = catalogTextures_[i];
+        slot.visible = uploadCover(covers[i], slot.texture, slot.region, slot.allocated);
+    }
 }
 
 void MenuView::prepareIllustration(const reader::Session& session) {
@@ -276,7 +322,21 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
     C2D_TargetClear(top_, theme.paper);
     C2D_SceneBegin(top_);
     fill({0, 0, 400, 8}, theme.olive);
-    if (page.showReadingPreview) {
+    if (page.catalog) {
+        text("Library", 24, 28, 0.54f, theme.muted);
+        text(page.subtitle.c_str(), 24, 183, 0.43f, theme.muted, 0, 352);
+        if (page.rows.empty()) {
+            text("No EPUBs to show", 24, 78, 0.82f, theme.ink);
+            text("Choose a folder or copy books to this one.", 24, 122, 0.51f, theme.muted, 0, 352);
+        } else {
+            const auto& value = page.rows.at(selected);
+            auto& cover = catalogTextures_[selected % listRows];
+            text(value.label.c_str(), 24, 72, 0.91f, theme.ink, 0, 238);
+            text(value.detail.c_str(), 24, 117, 0.51f, theme.muted, 0, 238);
+            if (cover.visible) drawFittedCover({&cover.texture, &cover.region}, {269, 41, 108, 132});
+            else drawBook(286, 75, theme);
+        }
+    } else if (page.showReadingPreview) {
         text("Reading preview", 24, 10, 0.47f, theme.muted);
         fill({24, 28, 352, 1}, theme.line);
         const auto layout = readingLayout(preferences_);
@@ -294,8 +354,17 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
     C2D_TargetClear(bottom_, theme.surface);
     C2D_SceneBegin(bottom_);
     const bool severalPages = page.rows.size() > listRows;
-    text(page.title.c_str(), 16, 10, 0.60f, theme.ink, 0, severalPages ? 215 : 288);
-    if (severalPages) {
+    text(page.title.c_str(), 16, 10, 0.60f, theme.ink, 0, page.catalog ? 156 : severalPages ? 215 : 288);
+    if (page.catalog && severalPages) {
+        const auto count = (page.rows.size() + listRows - 1) / listRows;
+        const auto current = selected / listRows + 1;
+        const auto counter = std::to_string(current) + "/" + std::to_string(count);
+        fill(libraryPrevious, current > 1 ? theme.olive : theme.paper);
+        fill(libraryNext, current < count ? theme.olive : theme.paper);
+        text("<", libraryPrevious.x, 9, 0.53f, current > 1 ? theme.paper : theme.muted, libraryPrevious.width);
+        text(">", libraryNext.x, 9, 0.53f, current < count ? theme.paper : theme.muted, libraryNext.width);
+        text(counter.c_str(), 215, 12, 0.43f, theme.muted, 58, 58);
+    } else if (severalPages) {
         const auto counter = std::to_string(selected + 1) + "/" + std::to_string(page.rows.size());
         text(counter.c_str(), 239, 13, 0.43f, theme.muted, 65, 65);
     }
@@ -308,13 +377,33 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
         const auto& value = page.rows[index];
         const auto ink = focused ? theme.paper : theme.ink;
         const int labelY = bounds.y + (value.detail.empty() ? 9 : 2);
-        text(value.label.c_str(), bounds.x + 8, labelY, 0.54f, ink, 0, bounds.width - 16);
+        const int inset = page.catalog ? 47 : 8;
+        if (page.catalog) {
+            const Rect thumb{bounds.x + 8, bounds.y + 3, 29, 30};
+            auto& cover = catalogTextures_[row];
+            if (cover.visible) drawFittedCover({&cover.texture, &cover.region}, thumb);
+            else {
+                fill({thumb.x + 5, thumb.y + 2, 19, 26}, focused ? theme.paper : theme.olive);
+                fill({thumb.x + 9, thumb.y + 8, 11, 2}, focused ? theme.olive : theme.paper);
+                fill({thumb.x + 9, thumb.y + 13, 11, 2}, focused ? theme.olive : theme.paper);
+            }
+        }
+        text(value.label.c_str(), bounds.x + inset, labelY, 0.54f, ink, 0, bounds.width - inset - 8);
         if (!value.detail.empty()) {
-            text(value.detail.c_str(), bounds.x + 8, bounds.y + 19, 0.40f,
-                 focused ? theme.paper : theme.muted, 0, bounds.width - 16);
+            text(value.detail.c_str(), bounds.x + inset, bounds.y + 19, 0.40f,
+                 focused ? theme.paper : theme.muted, 0, bounds.width - inset - 8);
         }
     }
-    text(notice ? notice : page.hint, 16, 215, 0.44f, notice ? theme.warning : theme.muted, 0, 288);
+    if (page.catalog) {
+        for (std::size_t i = 0; i < libraryButtons.size(); ++i) {
+            const auto button = libraryButton(i);
+            fill(button, i == 0 ? theme.olive : theme.paper);
+            text(libraryLabels[i], button.x, button.y + 5, 0.39f,
+                 i == 0 ? theme.paper : theme.ink, button.width, button.width - 4);
+        }
+    }
+    text(notice ? notice : page.hint, 16, page.catalog ? 225 : 215, 0.44f,
+         notice ? theme.warning : theme.muted, 0, 288);
     C3D_FrameEnd(0);
     return true;
 }

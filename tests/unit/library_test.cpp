@@ -69,6 +69,8 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
     {
         Library library(root.string());
         check(library.books().empty() && library.save(), "empty library");
+        check(library.booksFolder() == defaultBooksFolder, "default books folder");
+        library.setBooksFolder(u8"sdmc:/Mi biblioteca/Catálogos");
         Preferences settings;
         settings.theme = Theme::Dark;
         settings.typeface = Typeface::Serif;
@@ -91,6 +93,7 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
     }
     {
         Library library(root.string());
+        check(library.booksFolder() == u8"sdmc:/Mi biblioteca/Catálogos", "reload books folder");
         const auto index = library.find(path);
         check(index && library.books().at(*index).title == u8"Café & té", "reload title and path");
         const auto& book = library.books().at(*index);
@@ -107,6 +110,7 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
     {
         Library library(root.string());
         check(library.recovered() && library.books().at(0).percent == 73, "recover previous snapshot");
+        check(library.booksFolder() == u8"sdmc:/Mi biblioteca/Catálogos", "recover books folder");
         check(library.preferences().theme == Theme::Dark, "recover preferences from backup");
         check(library.save(), "write recovered snapshot");
         library.removeBookmark(0, 0);
@@ -126,13 +130,15 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
            "author=\"\" recent=\"0\" percent=\"0\"/></library>";
     const Library legacy(root.string());
     check(legacy.books().size() == 1 && legacy.preferences().theme == Theme::Sepia
-          && legacy.preferences().typeface == Typeface::System, "legacy library defaults");
+          && legacy.preferences().typeface == Typeface::System
+          && legacy.booksFolder() == defaultBooksFolder, "legacy library defaults");
 
     std::ofstream(root / "library.xml", std::ios::trunc)
-        << "<library version=\"1\" theme=\"999\" typeface=\"1\" size=\"broken\""
+        << "<library version=\"1\" booksFolder=\"sdmc:/../invalid\" theme=\"999\" typeface=\"1\" size=\"broken\""
            " margins=\"0\" spacing=\"2\"/>";
     const Library partial(root.string());
     const auto& preferences = partial.preferences();
+    check(partial.booksFolder() == defaultBooksFolder, "invalid folder falls back independently");
     check(preferences.theme == Theme::Sepia && preferences.size == Level::Medium
           && preferences.typeface == Typeface::Serif && preferences.margins == Level::Low
           && preferences.spacing == Level::High, "invalid values fall back independently");
@@ -150,6 +156,26 @@ void checkBrowser(const fs::path& root) {
           && browserParent("sdmc:/") == "sdmc:/", "browser root boundary");
 }
 
+void checkCatalog(const fs::path& root) {
+    Library library(root.string());
+    epub::Metadata metadata;
+    metadata.title = "Title from EPUB";
+    const auto saved = library.add("sdmc:/books/novel.epub", metadata);
+    const auto manual = library.add("sdmc:/other/manual.epub", metadata);
+    library.opened(manual);
+    const auto catalog = buildCatalog(library, {
+        {"Folder", "sdmc:/books/Folder", true},
+        {"NOVEL.EPUB", "sdmc:/books/NOVEL.EPUB", false},
+        {"New book.epub", "sdmc:/books/New book.epub", false}
+    });
+    check(catalog.size() == 3 && catalog[0].savedBook == manual && !catalog[0].fromFolder,
+          "previously imported and recently opened books remain visible");
+    check(catalog[1].savedBook == saved && catalog[1].fromFolder && catalog[1].title == metadata.title,
+          "saved chapter progress and catalog entry share the same path");
+    check(!catalog[2].savedBook && catalog[2].fromFolder && catalog[2].title == "New book",
+          "new file appears without prior import");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -157,6 +183,8 @@ int main(int argc, char** argv) {
     try {
         const TempDirectory storage;
         checkLibrary(argv[1], storage.path);
+        const TempDirectory catalog;
+        checkCatalog(catalog.path);
         const TempDirectory browser;
         checkBrowser(browser.path);
     } catch (const std::exception& error) {

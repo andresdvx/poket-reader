@@ -11,7 +11,7 @@
 namespace poket {
 namespace {
 
-constexpr std::size_t bookLimit = 128;
+constexpr std::size_t bookLimit = 2048;
 constexpr std::size_t bookmarkLimit = 16;
 constexpr std::size_t fileLimit = 2 * 1024 * 1024;
 
@@ -77,7 +77,8 @@ void writeLocation(pugi::xml_node node, const reader::Location& location) {
     node.append_attribute("byte") = static_cast<unsigned>(location.position.byte);
 }
 
-bool readSnapshot(const std::string& path, std::vector<LibraryBook>& books, Preferences& preferences) {
+bool readSnapshot(const std::string& path, std::vector<LibraryBook>& books, Preferences& preferences,
+                  std::string& booksFolder) {
     std::unique_ptr<std::FILE, CloseFile> file(std::fopen(path.c_str(), "rb"));
     if (!file || std::fseek(file.get(), 0, SEEK_END) != 0) return false;
     const long length = std::ftell(file.get());
@@ -130,6 +131,8 @@ bool readSnapshot(const std::string& path, std::vector<LibraryBook>& books, Pref
         readChoice(root, "margins", defaults.margins, Level::High),
         readChoice(root, "spacing", defaults.spacing, Level::High)
     };
+    const std::string_view folder = root.attribute("booksFolder").value();
+    booksFolder = (folder == "sdmc:/" || sdPath(folder)) ? folder : defaultBooksFolder;
     return true;
 }
 
@@ -157,14 +160,21 @@ bool removeIfPresent(const std::string& path) {
 } // namespace
 
 Library::Library(std::string directory) : file_(std::move(directory) + "/library.xml") {
-    primaryValid_ = readSnapshot(file_, books_, preferences_);
+    primaryValid_ = readSnapshot(file_, books_, preferences_, booksFolder_);
     if (!primaryValid_) {
-        recovered_ = readSnapshot(file_ + ".bak", books_, preferences_)
-            || readSnapshot(file_ + ".tmp", books_, preferences_)
-            || readSnapshot(file_ + ".new", books_, preferences_);
+        recovered_ = readSnapshot(file_ + ".bak", books_, preferences_, booksFolder_)
+            || readSnapshot(file_ + ".tmp", books_, preferences_, booksFolder_)
+            || readSnapshot(file_ + ".new", books_, preferences_, booksFolder_);
         dirty_ = recovered_;
     }
     for (const auto& book : books_) latest_ = std::max(latest_, book.recent);
+}
+
+void Library::setBooksFolder(std::string path) {
+    if (path != "sdmc:/" && !sdPath(path)) throw std::invalid_argument("Invalid books folder");
+    if (path == booksFolder_) return;
+    booksFolder_ = std::move(path);
+    dirty_ = true;
 }
 
 void Library::setPreferences(Preferences preferences) {
@@ -239,6 +249,7 @@ bool Library::save() {
     pugi::xml_document document;
     auto root = document.append_child("library");
     root.append_attribute("version") = "1";
+    root.append_attribute("booksFolder") = booksFolder_.c_str();
     root.append_attribute("theme") = static_cast<unsigned>(preferences_.theme);
     root.append_attribute("typeface") = static_cast<unsigned>(preferences_.typeface);
     root.append_attribute("size") = static_cast<unsigned>(preferences_.size);

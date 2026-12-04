@@ -123,3 +123,9 @@ Consulta la [matriz de pruebas en hardware](docs/HARDWARE_TESTS.md) para complet
 ## Empaquetar una versión
 
 Ejecuta `make` en devkitPro y luego `python scripts/package_release.py` desde la raíz del proyecto. El script genera el ZIP de instalación, el ZIP de código fuente y `SHA256SUMS.txt` en `build/release/`. El paquete de instalación incluye las licencias, la guía y un EPUB de ejemplo.
+
+## Instalar con FBI
+
+El [paquete CIA](docs/INSTALL.md#instalar-el-cia-con-fbi) permite abrir Poket Reader desde el menú HOME de una consola con Luma3DS. Compílalo con `make cia`, con [MakeROM 0.18.4](https://github.com/3DSGuy/Project_CTR/releases/tag/makerom-v0.18.4) y [bannertool 1.2.2](https://github.com/Epicpkmn11/bannertool/releases/tag/v1.2.2) en el `PATH` de devkitPro. Si las herramientas están en otra carpeta, pasa sus rutas absolutas con `MAKEROM=/ruta/makerom` y `BANNERTOOL=/ruta/bannertool`. Se verificó la numeración del CIA con MakeROM 0.18.4. La compilación 0.19.0 de Windows omitió el número menor durante las pruebas.
+
+El resultado es `poket-reader.cia`. Usa el mismo Title ID `000400000F50C100` para las actualizaciones y el archivo `VERSION` para numerarlas. El CIA incluye el icono, el banner y el RomFS. La biblioteca y las preferencias permanecen en `/3ds/poket-reader/data/`.

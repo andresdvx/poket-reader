@@ -14,7 +14,7 @@ APP = "3ds/poket-reader/poket-reader.3dsx"
 PROJECT_FILES = ("VERSION", "Makefile", "README.md", "CHANGELOG.md", "LICENSE",
                  "THIRD_PARTY.md", ".gitignore")
 SOURCE_DIRS = ("assets", "docs", "include", "licenses", "scripts", "source", "tests", "vendor")
-SOURCE_SUFFIXES = {".awk", ".cpp", ".h", ".hpp", ".md", ".py", ".sh", ".ttf", ".txt"}
+SOURCE_SUFFIXES = {".awk", ".cpp", ".h", ".hpp", ".md", ".png", ".py", ".rsf", ".sh", ".ttf", ".txt", ".wav"}
 THIRD_PARTY = ("assets/fonts/OFL.txt", "vendor/pugixml/LICENSE.md", "licenses/citro2d.txt",
                "licenses/citro3d.txt", "licenses/libctru.txt", "licenses/zlib.txt",
                "licenses/minizip.txt", "licenses/stb_image.txt", "licenses/gcc-GPL-3.0.txt",

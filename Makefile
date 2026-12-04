@@ -19,20 +19,24 @@ LDFLAGS := $(ARCH) -specs=3dsx.specs -g
 LIBPATHS := -L$(CTRULIB)/lib -L$(PORTLIBS)/lib
 LIBS := -lcitro2d -lcitro3d -lctru -lminizip -lz -lm
 LD := $(CXX)
+MAKEROM ?= makerom
+BANNERTOOL ?= bannertool
 
 ifeq ($(BUILDING),)
 
-.PHONY: all clean
+.PHONY: all cia build-products clean
 
-all: build
-	@$(MAKE) --no-print-directory -C build -f ../Makefile BUILDING=1
+all cia: build-products
+
+build-products: build
+	@$(MAKE) --no-print-directory -C build -f ../Makefile BUILDING=1 $(filter all cia,$(MAKECMDGOALS))
 
 build:
 	@mkdir -p $@
 
 clean:
 	@rm -rf build
-	@rm -f poket-reader.3dsx poket-reader.elf poket-reader.smdh
+	@rm -f poket-reader.3dsx poket-reader.elf poket-reader.smdh poket-reader.cia
 
 else
 
@@ -42,9 +46,24 @@ OFILES := main.o application.o filesystem.o input.o logger.o menu.o archive.o bo
 FONT_FILES := romfs/fonts/reader-serif.bcfnt romfs/fonts/OFL.txt
 _3DSXFLAGS := --smdh=../poket-reader.smdh --romfs=romfs
 
-.PHONY: all
+.PHONY: all cia
 
 all: ../poket-reader.3dsx
+cia: ../poket-reader.cia
+
+CIA_VERSION := $(subst ., ,$(APP_VERSION))
+CIA_RSF := ../assets/cia/poket-reader.rsf
+CIA_ASSETS := ../assets/cia/banner.png ../assets/cia/banner.wav
+
+cia-banner.bnr: $(CIA_ASSETS) ../Makefile
+	"$(BANNERTOOL)" makebanner -i $(word 1,$(CIA_ASSETS)) -a $(word 2,$(CIA_ASSETS)) -o $@
+
+../poket-reader.cia: ../poket-reader.elf ../poket-reader.smdh cia-banner.bnr $(CIA_RSF) $(FONT_FILES) ../VERSION
+	@set -- $(CIA_VERSION); test "$$#" -eq 3 && test "$$1" -ge 0 && test "$$1" -le 63 \
+		&& test "$$2" -ge 0 && test "$$2" -le 63 && test "$$3" -ge 0 && test "$$3" -le 15
+	"$(MAKEROM)" -f cia -target t -o $@ -elf ../poket-reader.elf -rsf $(CIA_RSF) \
+		-icon ../poket-reader.smdh -banner cia-banner.bnr -exefslogo \
+		-ver "$$(( $(word 1,$(CIA_VERSION)) * 1024 + $(word 2,$(CIA_VERSION)) * 16 + $(word 3,$(CIA_VERSION)) ))"
 
 ../poket-reader.3dsx: ../poket-reader.elf ../poket-reader.smdh $(FONT_FILES)
 ../poket-reader.elf: $(OFILES) ../Makefile

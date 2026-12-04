@@ -15,3 +15,11 @@ Inicia Poket Reader desde Homebrew Launcher. Puedes guardar tus EPUB reajustable
 5. **B** vuelve a la biblioteca y **START** sale de la aplicación.
 
 La biblioteca guarda referencias a los EPUB en su carpeta original. Puedes quitar una ficha desde **Remove from library** y conservar el archivo en la SD.
+
+## Instalar el CIA con FBI
+
+En una Nintendo 3DS con Luma3DS y FBI, abre **Remote Install → Scan QR Code** y escanea un QR que contenga la URL directa de `poket-reader.cia`. Confirma la instalación y abre la aplicación desde el menú HOME.
+
+Para una prueba en la red local, sirve únicamente el CIA desde una carpeta dedicada. El ordenador y la consola deben estar en la misma red. El QR debe usar la IP local del ordenador y el puerto del servidor. Para distribuirlo por Internet, usa la URL directa del archivo adjunto en GitHub Releases.
+
+Puedes instalar el mismo CIA desde **SD** en FBI. Conserva `/3ds/poket-reader/data/` para mantener la biblioteca y los ajustes de la instalación anterior.

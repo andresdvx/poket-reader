@@ -125,7 +125,7 @@ bool readSnapshot(const std::string& path, std::vector<LibraryBook>& books, Pref
     books = std::move(parsed);
     const Preferences defaults;
     preferences = {
-        readChoice(root, "theme", defaults.theme, Theme::Sepia),
+        readChoice(root, "theme", defaults.theme, Theme::Paper),
         readChoice(root, "typeface", defaults.typeface, Typeface::Serif),
         readChoice(root, "size", defaults.size, Level::High),
         readChoice(root, "margins", defaults.margins, Level::High),
@@ -188,6 +188,17 @@ std::optional<std::size_t> Library::find(const std::string& path) const {
         if (sameSdPath(books_[index].path, path)) return index;
     }
     return std::nullopt;
+}
+
+std::optional<std::size_t> Library::mostRecentRead() const {
+    std::optional<std::size_t> latest;
+    for (std::size_t index = 0; index < books_.size(); ++index) {
+        const auto& book = books_[index];
+        if (book.progress && book.recent > 0 && (!latest || book.recent > books_[*latest].recent)) {
+            latest = index;
+        }
+    }
+    return latest;
 }
 
 std::size_t Library::add(const std::string& path, const epub::Metadata& metadata) {

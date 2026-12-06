@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 0.1.9
+
+- Muestra el último libro, su portada y su avance al iniciar. **Continue reading** retoma el pasaje guardado.
+- Rediseña la biblioteca como una estantería de tres portadas por página, con la ficha del libro seleccionado en la pantalla superior.
+- Añade **Paper**, un tema en escala de grises para ambas pantallas.
+- Extiende la lectura a dos páginas simultáneas en horizontal. La cruceta alterna entre la segunda página y el panel de controles.
+
 ## 0.1.5
 
 - Usa ambas pantallas para mostrar dos páginas consecutivas al leer en vertical.

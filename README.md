@@ -25,9 +25,11 @@ El QR descarga el CIA de la [última release](https://github.com/andresdvx/poket
 1. Apaga la 3DS, conecta la SD al ordenador y crea la carpeta `books` en la raíz de la tarjeta.
 2. Copia un archivo `.epub` a esa carpeta. Por ejemplo, extrae `examples/reader.epub` del ZIP de la release y cópialo a `SD:/books/reader.epub`.
 3. Expulsa la SD del ordenador, insértala en la consola y abre **Poket Reader → Open library**. Los EPUB de `/books/` aparecen en el catálogo con su título y, cuando está disponible, su portada.
-4. Selecciona un libro con la cruceta y pulsa **A**, o toca su fila, para leerlo. Al volver a abrirlo, Poket Reader recupera tu posición.
+4. Selecciona una portada con la cruceta o tócala para ver la ficha en la pantalla superior. Pulsa **A** o toca **Open book** para leer. **Continue reading** retoma tu posición.
 
 Para cambiar de carpeta, toca **Folder** o pulsa **X**. Navega hasta la carpeta y selecciona **Use this folder**. Poket Reader guarda esa ruta y lista los EPUB que contiene directamente. Pulsa **SELECT** o toca **Refresh** para volver a leer la carpeta. **Browse** sigue disponible para añadir un libro suelto de otra ubicación.
+
+Después de tu primera lectura, el inicio muestra la portada y el avance del último libro. Pulsa **A** con **Continue reading** seleccionado o toca el botón para volver al pasaje guardado. **Open library** abre la estantería.
 
 ## Controles
 
@@ -85,7 +87,7 @@ Durante la lectura, **A** abre el índice del EPUB si está disponible. Seleccio
 
 ## Biblioteca y almacenamiento
 
-- La biblioteca reúne los EPUB de la carpeta elegida y los libros añadidos anteriormente. Cada fila muestra el título y una portada cuando el EPUB la incluye. Usa **L/R** para avanzar por grupos, **A** para leer y **→** o **Details** para ver la ficha.
+- La biblioteca reúne los EPUB de la carpeta elegida y los libros añadidos anteriormente. La estantería muestra tres portadas por página y la pantalla superior amplía la del libro seleccionado, con el autor y el avance. Usa **L/R** o las flechas táctiles para cambiar de página. **Details** abre la ficha con los marcadores.
 - Los libros abiertos se ordenan del más reciente al más antiguo. El progreso se guarda después de unos segundos sin cambiar de página y al volver a la biblioteca o salir. Se restaura por ruta de capítulo y posición de contenido. El porcentaje es una estimación basada en el capítulo y la página actuales.
 - En el lector, **SELECT** guarda un marcador y **Y** abre la lista. **A** salta a la ubicación y **X** quita el marcador seleccionado. Las dos acciones de lectura también están disponibles en la pantalla táctil.
 - **Remove from library** pide confirmación, quita la ficha y sus datos asociados, y conserva el EPUB en su carpeta original.
@@ -96,7 +98,8 @@ Durante la lectura, **A** abre el índice del EPUB si está disponible. Seleccio
 
 Abre **Settings** en la biblioteca o pulsa **X** durante la lectura. En la pantalla de ajustes, usa **↑/↓** para elegir una opción, **←/→** o **A** para cambiar su valor y **B** para regresar. Tocar una fila también cambia su valor. La pantalla superior muestra una vista previa.
 
-- **Theme** aplica el tema claro, oscuro o sepia a ambas pantallas.
+- **Theme** aplica el tema claro, oscuro, sepia o **Paper** a ambas pantallas. **Paper** usa fondo gris claro y texto casi negro, con una interfaz en escala de grises. Las ilustraciones conservan sus colores.
+- Para leer con menos consumo, ajusta el brillo en los ajustes del menú HOME de la 3DS. **Paper** cambia la apariencia y el brillo se controla desde la consola.
 - **Typeface** alterna entre la sans serif del sistema y la serif incluida. Los caracteres que faltan en la serif se buscan en la fuente del sistema.
 - **Text size**, **Margins** y **Line spacing** ofrecen tres valores cada uno. **Reset defaults** restaura los valores iniciales.
 - **Orientation** alterna entre **Landscape** y **Portrait**. Ambos modos muestran dos páginas consecutivas y **L/R** pasa al siguiente par o al anterior. En horizontal se lee de arriba abajo. En vertical, gira la consola un cuarto de vuelta hacia la izquierda para leer de izquierda a derecha.
@@ -151,10 +154,10 @@ La prueba comprueba la creación de un directorio, el arranque repetido, el conf
 ## Probar en Nintendo 3DS
 
 1. Copia `poket-reader.3dsx` a `/3ds/poket-reader/poket-reader.3dsx` en la tarjeta SD.
-2. Abre Poket Reader desde Homebrew Launcher. Comprueba que la pantalla superior muestre el nombre, el eslogan y `Version 0.1.0`, y que la inferior muestre el menú.
+2. Abre Poket Reader desde Homebrew Launcher. Comprueba que la pantalla superior muestre la versión indicada en `VERSION` y que la inferior muestre el menú.
 3. Copia `build/epub-fixtures/reader.epub`, generado por el comando de pruebas, a `/books/` en la SD. Abre **Library** y comprueba que el libro aparezca con su portada. Cambia la carpeta desde **Folder** y verifica que se recuerde al reiniciar.
 4. Abre el libro y cambia de página con **L/R** o con los botones táctiles. Guarda un marcador con **SELECT**. Usa **Y** para abrir la lista y volver a ese punto.
-5. Sal con **START**. Vuelve a abrir Poket Reader, selecciona el libro al principio de la lista y comprueba que **Resume reading** restaure la posición.
+5. Sal con **START**. Vuelve a abrir Poket Reader y comprueba que **Continue reading** restaure la posición.
 6. Añade con **Browse** un libro de otra carpeta. En su ficha, elige **Remove from library** y comprueba que el EPUB siga disponible en el explorador.
 7. Durante la lectura, pulsa **X**. Cambia el tema, la fuente, el tamaño, los márgenes y el interlineado. Vuelve con **B** y comprueba que el pasaje anterior siga visible. Reinicia la aplicación y confirma que los ajustes se conservaron.
 
@@ -170,4 +173,4 @@ El [paquete CIA](docs/INSTALL.md#instalar-el-cia-con-fbi) permite abrir Poket Re
 
 El resultado es `poket-reader.cia`. Usa el mismo Title ID `000400000F50C100` para las actualizaciones y el archivo `VERSION` para numerarlas. El CIA incluye el icono, el banner y el RomFS. La biblioteca y las preferencias permanecen en `/3ds/poket-reader/data/`.
 
-Para reproducir el CIA publicado en v0.1.3, ejecuta `make cia-safe`. El resultado es `build/poket-reader-no-banner.cia`, con el mismo Title ID y la revisión de instalación 0.1.3. La pantalla de bienvenida de esa compilación muestra la versión 0.1.0 del lector.
+Para compilar el CIA sin banner que se publica en GitHub Releases, ejecuta `make cia-safe CIA_TEST_INCREMENT=0`. El resultado es `build/poket-reader-no-banner.cia`, numerado según `VERSION`. Publícalo como `poket-reader.cia` para que lo descargue el QR de FBI.

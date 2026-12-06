@@ -9,7 +9,7 @@ Inicia Poket Reader desde Homebrew Launcher. Puedes guardar tus EPUB reajustable
 ## Lectura
 
 1. Copia tus EPUB a `/books/` en la SD y abre **Library**. Para cambiar la carpeta, toca **Folder**, navega hasta ella y elige **Use this folder**.
-2. Selecciona un título o toca su fila para leer. Desde **Details** puedes ver la ficha y los marcadores. Usa **Browse** para añadir un libro de otra carpeta.
+2. Selecciona una portada con la cruceta o tocándola. Pulsa **A** o toca **Open book** para leer. Desde **Details** puedes ver la ficha y los marcadores. Usa **Browse** para añadir un libro de otra carpeta.
 3. Usa **L/R** para pasar páginas y **←/→** para cambiar de capítulo. **A** abre el índice si el libro lo trae.
 4. Usa **SELECT** para añadir un marcador, **Y** para ver los marcadores y **X** para abrir los ajustes.
 5. **B** vuelve a la biblioteca y **START** sale de la aplicación.

@@ -27,6 +27,7 @@ public:
     const std::string& booksFolder() const { return booksFolder_; }
     void setBooksFolder(std::string path);
     std::optional<std::size_t> find(const std::string& path) const;
+    std::optional<std::size_t> mostRecentRead() const;
     std::size_t add(const std::string& path, const epub::Metadata& metadata);
     void remove(std::size_t index);
     void opened(std::size_t index);

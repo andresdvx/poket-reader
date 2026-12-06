@@ -72,7 +72,7 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
         check(library.booksFolder() == defaultBooksFolder, "default books folder");
         library.setBooksFolder(u8"sdmc:/Mi biblioteca/Catálogos");
         Preferences settings;
-        settings.theme = Theme::Dark;
+        settings.theme = Theme::Paper;
         settings.typeface = Typeface::Serif;
         settings.size = Level::High;
         settings.spacing = Level::Low;
@@ -103,7 +103,7 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
               "reload progress and position");
         check(book.bookmarks.size() == 1 && book.recent == 1, "reload bookmarks and history");
         const auto& settings = library.preferences();
-        check(settings.theme == Theme::Dark && settings.typeface == Typeface::Serif
+        check(settings.theme == Theme::Paper && settings.typeface == Typeface::Serif
               && settings.size == Level::High && settings.spacing == Level::Low
               && settings.margins == Level::High && settings.orientation == Orientation::Portrait,
               "reload all reading preferences");
@@ -113,7 +113,7 @@ void checkLibrary(const fs::path& fixtures, const fs::path& root) {
         Library library(root.string());
         check(library.recovered() && library.books().at(0).percent == 73, "recover previous snapshot");
         check(library.booksFolder() == u8"sdmc:/Mi biblioteca/Catálogos", "recover books folder");
-        check(library.preferences().theme == Theme::Dark, "recover preferences from backup");
+        check(library.preferences().theme == Theme::Paper, "recover preferences from backup");
         check(library.save(), "write recovered snapshot");
         library.removeBookmark(0, 0);
         check(library.save(), "remove bookmark");
@@ -178,6 +178,18 @@ void checkCatalog(const fs::path& root) {
           "saved chapter progress and catalog entry share the same path");
     check(!catalog[2].savedBook && catalog[2].fromFolder && catalog[2].title == "New book",
           "new file appears without prior import");
+    check(!library.mostRecentRead(), "opening a book without a saved position does not enable Continue");
+    library.opened(saved);
+    library.record(saved, {"first.xhtml", {}}, 0);
+    library.opened(manual);
+    check(library.mostRecentRead() == saved, "a saved position at zero percent is eligible to continue");
+    library.record(manual, {"second.xhtml", {}}, 42);
+    check(library.mostRecentRead() == manual && library.save(), "most recent reading takes precedence");
+    Library reopened(root.string());
+    check(reopened.mostRecentRead() == manual && reopened.books().at(manual).percent == 42,
+          "Continue restores the last read book and its progress after restart");
+    reopened.remove(manual);
+    check(reopened.mostRecentRead() == saved, "removing the last read book selects the previous one");
 }
 
 } // namespace

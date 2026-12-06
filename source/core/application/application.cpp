@@ -17,6 +17,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 constexpr std::string_view sdRoot = "sdmc:/";
+constexpr std::array themes{"Light", "Dark", "Sepia", "Paper"};
 
 enum class Screen { Home, Library, Browser, Details, ConfirmRemove, Reading, Bookmarks, Settings, Contents, About };
 
@@ -47,6 +48,7 @@ public:
     Application(MenuView& view, std::string storage, int storageError)
         : view_(view), library_(std::move(storage)) {
         view_.setPreferences(library_.preferences());
+        prepareHome();
         if (storageError) notice_ = "SD storage unavailable.";
         if (library_.recovered()) {
             notice_ = "Library recovered from a saved copy.";
@@ -60,6 +62,9 @@ private:
     void navigate(Screen screen);
     void updateList();
     void openDirectory(const std::string& path, bool chooseFolder);
+    void prepareHome();
+    void loadCover(std::size_t index, const epub::Book* imported = nullptr);
+    void homeAction(HomeChoice choice);
     void refreshFolder();
     void prepareCatalogPage();
     void libraryAction(LibraryChoice choice);
@@ -80,6 +85,7 @@ private:
     Library library_;
     Screen screen_ = Screen::Home;
     std::size_t selected_ = 0;
+    std::optional<std::size_t> recentBook_;
     std::size_t currentBook_ = 0;
     bool exit_ = false;
     bool dirty_ = true;
@@ -105,7 +111,36 @@ void Application::navigate(Screen screen) {
     selected_ = 0;
     notice_ = nullptr;
     dirty_ = true;
+    if (screen_ == Screen::Home) prepareHome();
     updateList();
+}
+
+void Application::prepareHome() {
+    recentBook_ = library_.mostRecentRead();
+    selected_ = static_cast<std::size_t>(recentBook_ ? HomeChoice::Continue : HomeChoice::Library);
+    if (recentBook_) loadCover(*recentBook_);
+    else view_.setCover(std::nullopt);
+}
+
+void Application::homeAction(HomeChoice choice) {
+    switch (choice) {
+        case HomeChoice::Continue:
+            if (!recentBook_) return;
+            try {
+                refreshFolder();
+                openBook(*recentBook_);
+            } catch (const epub::Error& error) {
+                report(error, "Could not open the last book. Check its EPUB on the SD card.");
+            }
+            break;
+        case HomeChoice::Library:
+            refreshFolder();
+            navigate(Screen::Library);
+            break;
+        case HomeChoice::Exit:
+            exit_ = true;
+            break;
+    }
 }
 
 void Application::updateList() {
@@ -115,8 +150,7 @@ void Application::updateList() {
         case Screen::Library:
             list_.title = "Library";
             list_.subtitle = shortenUtf8(library_.booksFolder(), 96);
-            list_.hint = "A Read   Right Details   X Folder   SELECT Refresh";
-            list_.catalog = true;
+            list_.hint = "L/R  Shelves    X  Folder    SELECT  Refresh";
             catalog_ = buildCatalog(library_, folderEntries_);
             loadedCatalogPage_.reset();
             for (const auto& entry : catalog_) {
@@ -163,7 +197,6 @@ void Application::updateList() {
         }
         case Screen::Settings: {
             const auto& prefs = library_.preferences();
-            constexpr std::array themes{"Light", "Dark", "Sepia"};
             constexpr std::array sizes{"Small", "Medium", "Large"};
             constexpr std::array margins{"Narrow", "Standard", "Wide"};
             constexpr std::array spacing{"Compact", "Standard", "Loose"};
@@ -223,9 +256,9 @@ void Application::refreshFolder() {
 }
 
 void Application::prepareCatalogPage() {
-    const auto first = selected_ / listRows * listRows;
+    const auto first = selected_ / shelfColumns * shelfColumns;
     if (loadedCatalogPage_ == first) return;
-    std::array<std::optional<Cover>, listRows> covers;
+    std::array<std::optional<Cover>, shelfColumns> covers;
     for (std::size_t slot = 0; slot < covers.size() && first + slot < catalog_.size(); ++slot) {
         const auto index = first + slot;
         const auto& entry = catalog_[index];
@@ -244,7 +277,7 @@ void Application::prepareCatalogPage() {
         row.detail = author.empty() ? "EPUB" : author;
         if (entry.savedBook) {
             const auto& saved = library_.books()[*entry.savedBook];
-            if (saved.progress) row.detail += "  |  " + std::to_string(saved.percent) + "% read";
+            if (saved.progress) row.progress = saved.percent;
         }
     }
     view_.setCatalogCovers(covers);
@@ -263,12 +296,15 @@ void Application::libraryAction(LibraryChoice choice) {
             notice_ = folderAvailable_ ? nullptr : "Folder unavailable. Choose a folder.";
             break;
         case LibraryChoice::Settings: navigate(Screen::Settings); break;
+        case LibraryChoice::Read:
+            if (!catalog_.empty()) activate();
+            break;
         case LibraryChoice::PreviousPage:
-            if (selected_ >= listRows) selected_ -= listRows;
+            if (selected_ >= shelfColumns) selected_ -= shelfColumns;
             break;
         case LibraryChoice::NextPage:
-            if (selected_ / listRows + 1 < (catalog_.size() + listRows - 1) / listRows) {
-                selected_ = std::min(selected_ + listRows, catalog_.size() - 1);
+            if (selected_ / shelfColumns + 1 < (catalog_.size() + shelfColumns - 1) / shelfColumns) {
+                selected_ = std::min(selected_ + shelfColumns, catalog_.size() - 1);
             }
             break;
         case LibraryChoice::Details:
@@ -286,13 +322,8 @@ void Application::libraryAction(LibraryChoice choice) {
     }
 }
 
-void Application::openDetails(std::size_t index, const epub::Book* imported) {
-    currentBook_ = index;
-    folderBookDetails_ = std::any_of(folderEntries_.begin(), folderEntries_.end(), [this, index](const auto& entry) {
-        return !entry.directory && library_.find(entry.path) == index;
-    });
+void Application::loadCover(std::size_t index, const epub::Book* imported) {
     view_.setCover(std::nullopt);
-    navigate(Screen::Details);
     try {
         std::unique_ptr<epub::Book> opened;
         if (!imported) {
@@ -305,6 +336,15 @@ void Application::openDetails(std::size_t index, const epub::Book* imported) {
     } catch (const epub::Error& error) {
         std::fprintf(stderr, "[Poket Reader] Cover: %s\n", error.what());
     }
+}
+
+void Application::openDetails(std::size_t index, const epub::Book* imported) {
+    currentBook_ = index;
+    folderBookDetails_ = std::any_of(folderEntries_.begin(), folderEntries_.end(), [this, index](const auto& entry) {
+        return !entry.directory && library_.find(entry.path) == index;
+    });
+    navigate(Screen::Details);
+    loadCover(index, imported);
 }
 
 void Application::openBook(std::size_t index, const reader::Location* bookmark,
@@ -343,7 +383,7 @@ void Application::adjustSettings(int direction) {
         return static_cast<decltype(value)>((static_cast<int>(value) + direction + count) % count);
     };
     switch (selected_) {
-        case 0: updated.theme = cycle(current.theme, 3); break;
+        case 0: updated.theme = cycle(current.theme, themes.size()); break;
         case 1:
             if (!view_.serifAvailable()) {
                 notice_ = "Serif font is unavailable in this package.";
@@ -539,9 +579,15 @@ void Application::report(const std::exception& error, const char* notice) {
 
 bool Application::draw() {
     const auto notice = saveFailed_ ? "Could not save library. Retrying." : notice_;
-    if (screen_ == Screen::Home) return view_.drawHome(selected_ != 0, notice);
+    if (screen_ == Screen::Home) {
+        const auto* recent = recentBook_ ? &library_.books()[*recentBook_] : nullptr;
+        return view_.drawHome(static_cast<HomeChoice>(selected_), recent, notice);
+    }
     if (screen_ == Screen::Reading) return view_.drawReader(*reading_, controlsUntil_.has_value(), notice);
-    if (screen_ == Screen::Library) prepareCatalogPage();
+    if (screen_ == Screen::Library) {
+        prepareCatalogPage();
+        return view_.drawLibrary(list_, selected_, notice);
+    }
     return view_.drawList(list_, selected_, notice);
 }
 
@@ -575,42 +621,49 @@ void Application::loop() {
                 }
             } else if (screen_ == Screen::Home) {
                 const auto previous = selected_;
-                if (input.pressed(Action::Previous)) selected_ = 0;
-                if (input.pressed(Action::Next)) selected_ = 1;
+                const auto first = static_cast<std::size_t>(recentBook_ ? HomeChoice::Continue : HomeChoice::Library);
+                if (input.pressed(Action::Previous) && selected_ > first) --selected_;
+                if (input.pressed(Action::Next) && selected_ < static_cast<std::size_t>(HomeChoice::Exit)) ++selected_;
                 dirty_ = dirty_ || previous != selected_;
                 const auto touch = input.touchPressed();
-                const auto touched = touch ? MenuView::homeHitTest(*touch) : std::nullopt;
+                const auto touched = touch ? MenuView::homeHitTest(*touch, recentBook_.has_value()) : std::nullopt;
                 if (touched || input.pressed(Action::Select)) {
-                    if (touched.value_or(selected_ != 0)) exit_ = true;
-                    else {
-                        refreshFolder();
-                        navigate(Screen::Library);
-                    }
+                    homeAction(touched.value_or(static_cast<HomeChoice>(selected_)));
                 }
             } else if (input.pressed(Action::Back)) {
                 back();
             } else {
                 const auto size = list_.rows.size();
                 const auto previous = selected_;
-                if (input.pressed(Action::Previous) && selected_ > 0) --selected_;
-                if (input.pressed(Action::Next) && selected_ + 1 < size) ++selected_;
+                const bool library = screen_ == Screen::Library;
+                if ((input.pressed(Action::Previous) || (library && input.pressed(Action::PreviousChapter)))
+                    && selected_ > 0) --selected_;
+                if ((input.pressed(Action::Next) || (library && input.pressed(Action::NextChapter)))
+                    && selected_ + 1 < size) ++selected_;
                 dirty_ = dirty_ || previous != selected_;
                 const auto touch = input.touchPressed();
                 std::optional<LibraryChoice> libraryCommand;
-                if (screen_ == Screen::Library) {
+                if (library) {
                     if (touch) libraryCommand = MenuView::libraryHitTest(*touch);
                     else if (input.pressed(Action::Settings)) libraryCommand = LibraryChoice::Folder;
                     else if (input.pressed(Action::Bookmarks)) libraryCommand = LibraryChoice::Settings;
                     else if (input.pressed(Action::AddBookmark)) libraryCommand = LibraryChoice::Refresh;
-                    else if (input.pressed(Action::NextChapter)) libraryCommand = LibraryChoice::Details;
                     else if (input.pressed(Action::PreviousPage)) libraryCommand = LibraryChoice::PreviousPage;
                     else if (input.pressed(Action::NextPage)) libraryCommand = LibraryChoice::NextPage;
                 }
-                const auto index = touch ? MenuView::listHitTest(*touch, selected_, size) : std::nullopt;
+                std::optional<std::size_t> index;
+                if (touch) {
+                    if (library) index = MenuView::shelfHitTest(*touch, selected_, size);
+                    else index = MenuView::listHitTest(*touch, selected_, size);
+                }
                 if (libraryCommand) {
                     notice_ = nullptr;
                     dirty_ = true;
                     libraryAction(*libraryCommand);
+                } else if (library && index) {
+                    selected_ = *index;
+                    notice_ = nullptr;
+                    dirty_ = true;
                 } else if (index || (size > 0 && input.pressed(Action::Select))) {
                     if (index) selected_ = *index;
                     notice_ = nullptr;

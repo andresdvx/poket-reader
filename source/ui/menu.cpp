@@ -28,8 +28,14 @@ const Palette& palette(Theme theme) {
         C2D_Color32(236, 241, 230, 255), C2D_Color32(182, 194, 179, 255),
         C2D_Color32(175, 200, 155, 255), C2D_Color32(109, 127, 106, 255),
         C2D_Color32(255, 163, 145, 255)};
+    static const Palette paper{
+        C2D_Color32(230, 230, 230, 255), C2D_Color32(211, 211, 211, 255),
+        C2D_Color32(24, 24, 24, 255), C2D_Color32(66, 66, 66, 255),
+        C2D_Color32(52, 52, 52, 255), C2D_Color32(165, 165, 165, 255),
+        C2D_Color32(38, 38, 38, 255)};
     if (theme == Theme::Light) return light;
     if (theme == Theme::Dark) return dark;
+    if (theme == Theme::Paper) return paper;
     return sepia;
 }
 
@@ -42,6 +48,16 @@ Palette readerPalette(Theme theme) {
     return colors;
 }
 
+const Palette& shelfPalette(Theme theme) {
+    static const Palette shelf{
+        C2D_Color32(239, 243, 239, 255), C2D_Color32(220, 231, 228, 255),
+        C2D_Color32(25, 45, 50, 255), C2D_Color32(64, 93, 97, 255),
+        C2D_Color32(33, 91, 98, 255), C2D_Color32(181, 204, 200, 255),
+        C2D_Color32(142, 47, 36, 255)};
+    if (theme == Theme::Dark || theme == Theme::Paper) return palette(theme);
+    return shelf;
+}
+
 struct Rect {
     int x, y, width, height;
 
@@ -51,8 +67,13 @@ struct Rect {
     }
 };
 
-constexpr Rect primaryButton{24, 85, 272, 44};
-constexpr Rect exitButton{24, 139, 272, 44};
+constexpr std::array homeChoices{HomeChoice::Continue, HomeChoice::Library, HomeChoice::Exit};
+constexpr std::array homeLabels{"Continue reading", "Open library", "Exit"};
+
+Rect homeButton(std::size_t index, bool canContinue) {
+    if (canContinue) return {24, 61 + static_cast<int>(index) * 45, 272, 37};
+    return {24, 85 + static_cast<int>(index - 1) * 54, 272, 44};
+}
 constexpr int readerTopWidth = 400;
 constexpr int readerTouchWidth = 320;
 constexpr int readerScreenHeight = 240;
@@ -94,6 +115,7 @@ void rotateReaderView(int screenWidth) {
 constexpr unsigned coverSize = 128;
 constexpr Rect libraryPrevious{184, 5, 31, 28};
 constexpr Rect libraryNext{273, 5, 31, 28};
+constexpr Rect shelfRead{16, 163, 288, 31};
 constexpr std::array libraryButtons{
     LibraryChoice::Folder, LibraryChoice::Browse, LibraryChoice::Details,
     LibraryChoice::Refresh, LibraryChoice::Settings
@@ -101,7 +123,11 @@ constexpr std::array libraryButtons{
 constexpr std::array libraryLabels{"Folder", "Browse", "Details", "Refresh", "Settings"};
 
 Rect libraryButton(std::size_t index) {
-    return {16 + static_cast<int>(index) * 58, 197, 56, 25};
+    return {16 + static_cast<int>(index) * 58, 200, 56, 25};
+}
+
+Rect shelfTile(std::size_t index) {
+    return {16 + static_cast<int>(index) * 98, 38, 92, 118};
 }
 
 Rect rowBounds(std::size_t row) {
@@ -120,6 +146,17 @@ void drawBook(int x, int y, const Palette& theme) {
         fill({x + 9, y + line, 16, 2}, theme.line);
         fill({x + 39, y + line, 16, 2}, theme.line);
     }
+}
+
+void drawCoverPlaceholder(Rect bounds, const Palette& theme) {
+    const int height = bounds.height - 8;
+    const int width = std::min(bounds.width - 8, height * 2 / 3);
+    const int x = bounds.x + (bounds.width - width) / 2;
+    const int y = bounds.y + 4;
+    fill({x, y, width, height}, theme.line);
+    fill({x, y, 4, height}, theme.olive);
+    fill({x + 10, y + height / 3, width - 18, 2}, theme.olive);
+    fill({x + 10, y + height / 3 + 7, width / 2, 2}, theme.olive);
 }
 
 } // namespace
@@ -170,9 +207,10 @@ MenuView::~MenuView() {
     gfxExit();
 }
 
-std::optional<bool> MenuView::homeHitTest(touchPosition touch) {
-    if (primaryButton.contains(touch)) return false;
-    if (exitButton.contains(touch)) return true;
+std::optional<HomeChoice> MenuView::homeHitTest(touchPosition touch, bool canContinue) {
+    for (std::size_t index = canContinue ? 0 : 1; index < homeChoices.size(); ++index) {
+        if (homeButton(index, canContinue).contains(touch)) return homeChoices[index];
+    }
     return std::nullopt;
 }
 
@@ -187,8 +225,17 @@ std::optional<std::size_t> MenuView::listHitTest(touchPosition touch, std::size_
 std::optional<LibraryChoice> MenuView::libraryHitTest(touchPosition touch) {
     if (libraryPrevious.contains(touch)) return LibraryChoice::PreviousPage;
     if (libraryNext.contains(touch)) return LibraryChoice::NextPage;
+    if (shelfRead.contains(touch)) return LibraryChoice::Read;
     for (std::size_t i = 0; i < libraryButtons.size(); ++i) {
         if (libraryButton(i).contains(touch)) return libraryButtons[i];
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> MenuView::shelfHitTest(touchPosition touch, std::size_t selected, std::size_t size) {
+    const auto first = selected / shelfColumns * shelfColumns;
+    for (std::size_t slot = 0; slot < shelfColumns && first + slot < size; ++slot) {
+        if (shelfTile(slot).contains(touch)) return first + slot;
     }
     return std::nullopt;
 }
@@ -240,33 +287,41 @@ void MenuView::text(const char* label, float x, float y, float scale, u32 color,
     C2D_DrawText(&glyphs, C2D_WithColor, x, y, 0, scale, scale, color);
 }
 
-bool MenuView::drawHome(bool exitFocused, const char* notice) {
+bool MenuView::drawHome(HomeChoice selected, const LibraryBook* recent, const char* notice) {
     if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
     C2D_TextBufClear(textBuffer_);
-    const auto& theme = palette(preferences_.theme);
+    const auto& theme = recent ? shelfPalette(preferences_.theme) : palette(preferences_.theme);
     C2D_TargetClear(top_, theme.paper);
     C2D_SceneBegin(top_);
     fill({0, 0, 400, 8}, theme.olive);
+    if (recent) {
+        text("POKET READER", 22, 20, 0.48f, theme.muted);
+        fill({22, 41, 356, 1}, theme.line);
+        const C2D_Image image = showCover_ ? C2D_Image{&coverTexture_, &coverRegion_} : C2D_Image{};
+        drawBookPreview("LAST READ", recent->title, recent->author, recent->percent, image);
+    } else {
+        drawBook(168, 49, theme);
+        text("POKET READER", 0, 111, 1.05f, theme.ink, 400);
+        text("Your library in your pocket.", 0, 151, 0.62f, theme.muted, 400);
+    }
     fill({32, 198, 336, 1}, theme.line);
-    drawBook(168, 49, theme);
-
-    text("POKET READER", 0, 111, 1.05f, theme.ink, 400);
-    text("Your library in your pocket.", 0, 151, 0.62f, theme.muted, 400);
     text("Version " POKET_VERSION, 0, 208, 0.44f, theme.muted, 400);
 
     C2D_TargetClear(bottom_, theme.surface);
     C2D_SceneBegin(bottom_);
-    fill({0, 0, 320, 62}, theme.paper);
-    fill({0, 62, 320, 1}, theme.line);
-    text("Welcome to Poket Reader!", 24, 20, 0.69f, theme.ink);
-    const auto button = [this, &theme](Rect bounds, bool selected, const char* label) {
-        fill(bounds, selected ? theme.olive : theme.line);
-        text(label, bounds.x, bounds.y + 11, 0.62f, selected ? theme.paper : theme.ink, bounds.width);
-    };
-    button(primaryButton, !exitFocused, "Open library");
-    button(exitButton, exitFocused, "Exit");
+    const int headerHeight = recent ? 47 : 62;
+    fill({0, 0, 320, headerHeight}, theme.paper);
+    fill({0, headerHeight, 320, 1}, theme.line);
+    text(recent ? "Home" : "Welcome to Poket Reader!", 24, recent ? 13 : 20, 0.69f, theme.ink);
+    for (std::size_t index = recent ? 0 : 1; index < homeChoices.size(); ++index) {
+        const auto bounds = homeButton(index, recent != nullptr);
+        const bool focused = selected == homeChoices[index];
+        fill(bounds, focused ? theme.olive : theme.paper);
+        text(homeLabels[index], bounds.x, bounds.y + (recent ? 8 : 11), 0.60f,
+             focused ? theme.paper : theme.ink, bounds.width);
+    }
     if (notice) {
-        text(notice, 24, 188, 0.48f, theme.warning, 0, 272);
+        text(notice, 24, recent ? 193 : 188, 0.48f, theme.warning, 0, 272);
     }
     text("A  Select     START  Exit", 0, 216, 0.44f, theme.muted, 320);
     C3D_FrameEnd(0);
@@ -320,7 +375,7 @@ void MenuView::setCover(const std::optional<Cover>& cover) {
     showCover_ = uploadCover(cover, coverTexture_, coverRegion_, hasCoverTexture_);
 }
 
-void MenuView::setCatalogCovers(const std::array<std::optional<Cover>, listRows>& covers) {
+void MenuView::setCatalogCovers(const std::array<std::optional<Cover>, shelfColumns>& covers) {
     C3D_FrameSync();
     for (std::size_t i = 0; i < covers.size(); ++i) {
         auto& slot = catalogTextures_[i];
@@ -355,6 +410,27 @@ void MenuView::drawCover() {
     C2D_DrawImageAt(image, 327 - coverRegion_.width / 2.0f, 110 - coverRegion_.height / 2.0f, 0);
 }
 
+void MenuView::drawBookPreview(const char* heading, const std::string& title, const std::string& author,
+                              std::optional<unsigned> progress, C2D_Image image) {
+    const auto& theme = shelfPalette(preferences_.theme);
+    const Rect cover{28, 57, 102, 132};
+    fill({22, 51, 114, 144}, theme.surface);
+    if (image.tex) drawFittedCover(image, cover);
+    else drawCoverPlaceholder(cover, theme);
+    text(heading, 152, 57, 0.43f, theme.muted);
+    text(shortenUtf8(title, 51).c_str(), 152, 82, 0.88f, theme.ink, 0, 226);
+    text(author.empty() ? "EPUB" : author.c_str(), 152, 119, 0.49f, theme.muted, 0, 226);
+    fill({152, 150, 188, 4}, theme.line);
+    if (progress) {
+        const auto percent = std::min(*progress, 100u);
+        if (percent > 0) fill({152, 150, static_cast<int>(188 * percent / 100), 4}, theme.olive);
+        const auto label = std::to_string(percent) + "% read";
+        text(label.c_str(), 152, 165, 0.47f, theme.muted);
+    } else {
+        text("Ready to read", 152, 165, 0.47f, theme.muted);
+    }
+}
+
 bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* notice) {
     if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
     C2D_TextBufClear(textBuffer_);
@@ -362,21 +438,7 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
     C2D_TargetClear(top_, theme.paper);
     C2D_SceneBegin(top_);
     fill({0, 0, 400, 8}, theme.olive);
-    if (page.catalog) {
-        text("Library", 24, 28, 0.54f, theme.muted);
-        text(page.subtitle.c_str(), 24, 183, 0.43f, theme.muted, 0, 352);
-        if (page.rows.empty()) {
-            text("No EPUBs to show", 24, 78, 0.82f, theme.ink);
-            text("Choose a folder or copy books to this one.", 24, 122, 0.51f, theme.muted, 0, 352);
-        } else {
-            const auto& value = page.rows.at(selected);
-            auto& cover = catalogTextures_[selected % listRows];
-            text(value.label.c_str(), 24, 72, 0.91f, theme.ink, 0, 238);
-            text(value.detail.c_str(), 24, 117, 0.51f, theme.muted, 0, 238);
-            if (cover.visible) drawFittedCover({&cover.texture, &cover.region}, {269, 41, 108, 132});
-            else drawBook(286, 75, theme);
-        }
-    } else if (page.showReadingPreview) {
+    if (page.showReadingPreview) {
         text("Reading preview", 24, 10, 0.47f, theme.muted);
         fill({24, 28, 352, 1}, theme.line);
         const auto layout = readingLayout(preferences_);
@@ -395,17 +457,8 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
     C2D_TargetClear(bottom_, theme.surface);
     C2D_SceneBegin(bottom_);
     const bool severalPages = page.rows.size() > listRows;
-    text(page.title.c_str(), 16, 10, 0.60f, theme.ink, 0, page.catalog ? 156 : severalPages ? 215 : 288);
-    if (page.catalog && severalPages) {
-        const auto count = (page.rows.size() + listRows - 1) / listRows;
-        const auto current = selected / listRows + 1;
-        const auto counter = std::to_string(current) + "/" + std::to_string(count);
-        fill(libraryPrevious, current > 1 ? theme.olive : theme.paper);
-        fill(libraryNext, current < count ? theme.olive : theme.paper);
-        text("<", libraryPrevious.x, 9, 0.53f, current > 1 ? theme.paper : theme.muted, libraryPrevious.width);
-        text(">", libraryNext.x, 9, 0.53f, current < count ? theme.paper : theme.muted, libraryNext.width);
-        text(counter.c_str(), 215, 12, 0.43f, theme.muted, 58, 58);
-    } else if (severalPages) {
+    text(page.title.c_str(), 16, 10, 0.60f, theme.ink, 0, severalPages ? 215 : 288);
+    if (severalPages) {
         const auto counter = std::to_string(selected + 1) + "/" + std::to_string(page.rows.size());
         text(counter.c_str(), 239, 13, 0.43f, theme.muted, 65, 65);
     }
@@ -418,33 +471,79 @@ bool MenuView::drawList(const ListPage& page, std::size_t selected, const char* 
         const auto& value = page.rows[index];
         const auto ink = focused ? theme.paper : theme.ink;
         const int labelY = bounds.y + (value.detail.empty() ? 9 : 2);
-        const int inset = page.catalog ? 47 : 8;
-        if (page.catalog) {
-            const Rect thumb{bounds.x + 8, bounds.y + 3, 29, 30};
-            auto& cover = catalogTextures_[row];
-            if (cover.visible) drawFittedCover({&cover.texture, &cover.region}, thumb);
-            else {
-                fill({thumb.x + 5, thumb.y + 2, 19, 26}, focused ? theme.paper : theme.olive);
-                fill({thumb.x + 9, thumb.y + 8, 11, 2}, focused ? theme.olive : theme.paper);
-                fill({thumb.x + 9, thumb.y + 13, 11, 2}, focused ? theme.olive : theme.paper);
-            }
-        }
-        text(value.label.c_str(), bounds.x + inset, labelY, 0.54f, ink, 0, bounds.width - inset - 8);
+        text(value.label.c_str(), bounds.x + 8, labelY, 0.54f, ink, 0, bounds.width - 16);
         if (!value.detail.empty()) {
-            text(value.detail.c_str(), bounds.x + inset, bounds.y + 19, 0.40f,
-                 focused ? theme.paper : theme.muted, 0, bounds.width - inset - 8);
+            text(value.detail.c_str(), bounds.x + 8, bounds.y + 19, 0.40f,
+                 focused ? theme.paper : theme.muted, 0, bounds.width - 16);
         }
     }
-    if (page.catalog) {
-        for (std::size_t i = 0; i < libraryButtons.size(); ++i) {
-            const auto button = libraryButton(i);
-            fill(button, i == 0 ? theme.olive : theme.paper);
-            text(libraryLabels[i], button.x, button.y + 5, 0.39f,
-                 i == 0 ? theme.paper : theme.ink, button.width, button.width - 4);
-        }
-    }
-    text(notice ? notice : page.hint, 16, page.catalog ? 225 : 215, 0.44f,
+    text(notice ? notice : page.hint, 16, 215, 0.44f,
          notice ? theme.warning : theme.muted, 0, 288);
+    C3D_FrameEnd(0);
+    return true;
+}
+
+bool MenuView::drawLibrary(const ListPage& page, std::size_t selected, const char* notice) {
+    if (!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return false;
+    C2D_TextBufClear(textBuffer_);
+    const auto& theme = shelfPalette(preferences_.theme);
+    const auto count = (page.rows.size() + shelfColumns - 1) / shelfColumns;
+    const auto current = selected / shelfColumns;
+    const auto first = current * shelfColumns;
+    C2D_TargetClear(top_, theme.paper);
+    C2D_SceneBegin(top_);
+    fill({0, 0, 400, 6}, theme.olive);
+    text("POKET READER", 22, 20, 0.48f, theme.muted);
+    fill({22, 41, 356, 1}, theme.line);
+    if (page.rows.empty()) {
+        text("No EPUBs to show", 22, 76, 0.86f, theme.ink);
+        text("Choose a folder or copy books to this one.", 22, 121, 0.53f, theme.muted);
+    } else {
+        const auto& book = page.rows[selected];
+        auto& cover = catalogTextures_[selected % shelfColumns];
+        const C2D_Image image = cover.visible ? C2D_Image{&cover.texture, &cover.region} : C2D_Image{};
+        drawBookPreview("SELECTED BOOK", book.label, book.detail, book.progress, image);
+    }
+    fill({22, 203, 356, 1}, theme.line);
+    text(page.subtitle.c_str(), 22, 214, 0.43f, theme.muted, 0, 356);
+
+    C2D_TargetClear(bottom_, theme.surface);
+    C2D_SceneBegin(bottom_);
+    text(page.title.c_str(), 16, 10, 0.62f, theme.ink);
+    if (count > 1) {
+        const auto counter = std::to_string(current + 1) + "/" + std::to_string(count);
+        fill(libraryPrevious, current > 0 ? theme.olive : theme.paper);
+        fill(libraryNext, current + 1 < count ? theme.olive : theme.paper);
+        text("<", libraryPrevious.x, 10, 0.52f, current > 0 ? theme.paper : theme.muted, libraryPrevious.width);
+        text(">", libraryNext.x, 10, 0.52f, current + 1 < count ? theme.paper : theme.muted, libraryNext.width);
+        text(counter.c_str(), 215, 12, 0.45f, theme.muted, 58, 58);
+    }
+    for (std::size_t slot = 0; slot < shelfColumns && first + slot < page.rows.size(); ++slot) {
+        const auto bounds = shelfTile(slot);
+        const bool focused = first + slot == selected;
+        if (focused) fill(bounds, theme.olive);
+        fill({bounds.x + 2, bounds.y + 2, bounds.width - 4, bounds.height - 4}, theme.paper);
+        const Rect art{bounds.x + 8, bounds.y + 7, 76, 81};
+        fill(art, theme.surface);
+        auto& cover = catalogTextures_[slot];
+        if (cover.visible) drawFittedCover({&cover.texture, &cover.region}, art);
+        else drawCoverPlaceholder(art, theme);
+        const auto label = shortenUtf8(page.rows[first + slot].label, 24);
+        text(label.c_str(), bounds.x + 6, bounds.y + 94, 0.46f, theme.ink, 80, 80);
+    }
+    if (!page.rows.empty()) {
+        fill(shelfRead, theme.olive);
+        const auto label = page.rows[selected].progress ? "A  Continue reading" : "A  Open book";
+        text(label, shelfRead.x, shelfRead.y + 7, 0.51f, theme.paper, shelfRead.width);
+    }
+    for (std::size_t i = 0; i < libraryButtons.size(); ++i) {
+        const auto button = libraryButton(i);
+        const bool primary = page.rows.empty() && libraryButtons[i] == LibraryChoice::Folder;
+        fill(button, primary ? theme.olive : theme.paper);
+        text(libraryLabels[i], button.x, button.y + 6, 0.40f, primary ? theme.paper : theme.ink,
+             button.width, button.width - 4);
+    }
+    text(notice ? notice : page.hint, 16, 229, 0.40f, notice ? theme.warning : theme.muted, 0, 288);
     C3D_FrameEnd(0);
     return true;
 }

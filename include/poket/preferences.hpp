@@ -4,7 +4,7 @@
 
 namespace poket {
 
-enum class Theme { Light, Dark, Sepia };
+enum class Theme { Light, Dark, Sepia, Paper };
 enum class Typeface { System, Serif };
 enum class Level { Low, Medium, High };
 enum class Orientation { Landscape, Portrait };

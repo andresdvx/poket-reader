@@ -1,5 +1,7 @@
 # Poket Reader
 
+<img src="assets/cia/icon.png" alt="Icono de Poket Reader para Nintendo 3DS" width="48" height="48">
+
 Your library in your pocket.
 
 Poket Reader es un lector EPUB sin conexión para Nintendo 3DS. Abre EPUB 2 y 3 reajustables sin DRM y guarda tu biblioteca, progreso, marcadores y ajustes en la tarjeta SD.
@@ -173,4 +175,4 @@ El [paquete CIA](docs/INSTALL.md#instalar-el-cia-con-fbi) permite abrir Poket Re
 
 El resultado es `poket-reader.cia`. Usa el mismo Title ID `000400000F50C100` para las actualizaciones y el archivo `VERSION` para numerarlas. El CIA incluye el icono, el banner y el RomFS. La biblioteca y las preferencias permanecen en `/3ds/poket-reader/data/`.
 
-Para compilar el CIA sin banner que se publica en GitHub Releases, ejecuta `make cia-safe CIA_TEST_INCREMENT=0`. El resultado es `build/poket-reader-no-banner.cia`, numerado según `VERSION`. Publícalo como `poket-reader.cia` para que lo descargue el QR de FBI.
+Publica el archivo `poket-reader.cia` que genera `make cia` con ese mismo nombre en GitHub Releases para que lo descargue el QR de FBI. Para diagnóstico, `make cia-safe CIA_TEST_INCREMENT=0` también genera la variante sin banner en `build/poket-reader-no-banner.cia`.

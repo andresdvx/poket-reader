@@ -10,6 +10,7 @@ VERSION_FILE := $(if $(BUILDING),../)VERSION
 APP_VERSION := $(strip $(file <$(VERSION_FILE)))
 APP_DESCRIPTION := Your library in your pocket. Version $(APP_VERSION)
 APP_AUTHOR := @andressdvx
+APP_ICON := $(if $(BUILDING),../)assets/cia/icon.png
 include $(DEVKITARM)/3ds_rules
 
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft

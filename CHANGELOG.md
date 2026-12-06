@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 0.1.10
+
+- Renueva el icono de Poket Reader con un libro abierto y un marcador.
+- Incorpora un banner en la pantalla superior al resaltar la aplicación en el menú HOME.
+
 ## 0.1.9
 
 - Muestra el último libro, su portada y su avance al iniciar. **Continue reading** retoma el pasaje guardado.

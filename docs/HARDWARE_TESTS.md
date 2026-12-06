@@ -5,6 +5,7 @@ Usa la compilación que vas a verificar y anota la versión de Poket Reader, el 
 | Recorrido | Resultado esperado | Old 3DS / 2DS | New 3DS / New 2DS XL |
 | --- | --- | --- | --- |
 | Inicio desde Homebrew Launcher | Ambas pantallas muestran la interfaz y aparece la versión indicada en `VERSION` | Pendiente | Pendiente |
+| Seleccionar Poket Reader en el menú HOME con el CIA con banner | La pantalla táctil muestra el icono de libro y la superior muestra el banner al resaltar el icono. A inicia la aplicación | Pendiente | Pendiente |
 | Importar `examples/reader.epub` desde una subcarpeta | Aparece la ficha con portada, autor y título | Pendiente | Pendiente |
 | Navegar por una estantería de más de tres EPUB | Al tocar una portada o mover la cruceta se actualiza la ficha superior. L/R cambia de grupo, A abre el libro y la ficha muestra el progreso al volver. Un EPUB sin portada muestra un icono | Pendiente | Pendiente |
 | Leer con L/R y abrir el índice con A | Se ven los acentos y la ilustración. La entrada del segundo capítulo lleva a su inicio | Pendiente | Pendiente |

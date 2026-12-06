@@ -99,7 +99,8 @@ Abre **Settings** en la biblioteca o pulsa **X** durante la lectura. En la panta
 - **Theme** aplica el tema claro, oscuro o sepia a ambas pantallas.
 - **Typeface** alterna entre la sans serif del sistema y la serif incluida. Los caracteres que faltan en la serif se buscan en la fuente del sistema.
 - **Text size**, **Margins** y **Line spacing** ofrecen tres valores cada uno. **Reset defaults** restaura los valores iniciales.
-- **Orientation** alterna entre **Landscape** y **Portrait**. En vertical, gira la consola un cuarto de vuelta hacia la izquierda para leer dos páginas consecutivas. Usa **L/R** para avanzar o retroceder dos páginas. Pulsa la cruceta hacia la bisagra (**↑** con la consola en horizontal) para mostrar los controles en la pantalla derecha. Se ocultan al pasar de página, al pulsar otra vez o después de cinco segundos sin uso. Los menús se muestran en horizontal.
+- **Orientation** alterna entre **Landscape** y **Portrait**. Ambos modos muestran dos páginas consecutivas y **L/R** pasa al siguiente par o al anterior. En horizontal se lee de arriba abajo. En vertical, gira la consola un cuarto de vuelta hacia la izquierda para leer de izquierda a derecha.
+- Pulsa la cruceta hacia la bisagra (**↑** con la consola en horizontal) para mostrar los controles en la segunda pantalla. Se ocultan al pasar de página, al volver a pulsar o tras cinco segundos sin uso. Los menús se muestran en horizontal.
 
 Los ajustes se aplican de inmediato y se guardan en el mismo archivo de estado de la biblioteca, con su mecanismo de respaldo. Las bibliotecas de versiones anteriores reciben los valores por defecto. Al cambiar el diseño durante la lectura, el lector repagina el capítulo y conserva la ubicación dentro del contenido.
 

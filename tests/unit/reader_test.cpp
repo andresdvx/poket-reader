@@ -52,7 +52,9 @@ void checkLayout() {
 }
 
 void checkSession(const std::string& fixtures) {
-    reader::Session session(fixtures + "/reader.epub", advance);
+    const auto landscape = readingLayout({});
+    check(landscape.width == 264 && landscape.height == 172, "landscape page fits the lower screen");
+    reader::Session session(fixtures + "/reader.epub", advance, landscape);
     check(session.chapterCount() == 2 && session.pageCount() > 1, "reader fixture spans pages");
     check(!session.previousPage() && !session.previousChapter(), "start bounds");
     check(session.nextPage() && session.pageIndex() == 1, "next page");
@@ -86,6 +88,10 @@ void checkSession(const std::string& fixtures) {
     session.reflow(advance, readingLayout({}));
     check(session.pageIndex() == 1 && session.pageCount() == originalPageCount,
           "switching back to landscape restores the original page");
+    check(session.spreadStart() == 0 && session.spreadEnd() == 1,
+          "landscape reopens a restored second page in its original pair");
+    check(session.nextSpread() && session.chapterIndex() == 0 && session.spreadStart() == 2,
+          "landscape advances by both visible pages");
     check(session.nextChapter() && session.chapterIndex() == 1 && session.pageIndex() == 0,
           "next chapter");
     while (session.nextPage()) {}

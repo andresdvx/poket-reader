@@ -8,6 +8,7 @@ Usa la compilación que vas a verificar y anota la versión de Poket Reader, el 
 | Importar `examples/reader.epub` desde una subcarpeta | Aparece la ficha con portada, autor y título | Pendiente | Pendiente |
 | Leer con L/R y abrir el índice con A | Se ven los acentos y la ilustración. La entrada del segundo capítulo lleva a su inicio | Pendiente | Pendiente |
 | Ajustes mediante X | Tema, serif, tamaño, márgenes e interlineado cambian. B vuelve al mismo pasaje | Pendiente | Pendiente |
+| Lectura horizontal en ambas pantallas | Aparecen páginas consecutivas arriba y abajo. L/R pasa al par anterior o siguiente. ↑ alterna el panel táctil y la segunda página. La última página impar deja en blanco la pantalla inferior | Pendiente | Pendiente |
 | Lectura vertical desde **X → Orientation → Portrait** | Al girar la consola hacia la izquierda se ven páginas consecutivas en ambas pantallas. L/R avanzan y retroceden sin saltos. Si un capítulo termina con una página sin pareja, queda en blanco el lado derecho. Al reabrir el libro o volver a **Landscape**, se conserva el pasaje | Pendiente | Pendiente |
 | Controles en vertical | La cruceta hacia la bisagra muestra los controles en la pantalla derecha. Los botones táctiles responden en sus posiciones. Tras cinco segundos sin uso, al pasar de página o al pulsar la cruceta de nuevo, se recupera la vista de lectura | Pendiente | Pendiente |
 | Marcador con SELECT, salida con START y reapertura | Se conservan el pasaje, el marcador y los ajustes | Pendiente | Pendiente |

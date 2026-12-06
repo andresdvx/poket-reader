@@ -74,7 +74,8 @@ private:
     void drawReadingText(const reader::Page& page, const reader::Layout& layout,
                          float left, float top, u32 ink);
     void drawReaderPage(const reader::Session& session, std::size_t pageIndex,
-                        ImageTexture& illustration, int width, int height, int offset);
+                        ImageTexture& illustration, int width, int height, int offset,
+                        const char* footer = nullptr, bool warning = false);
     void drawReaderControls(const reader::Session& session, bool portrait, const char* notice);
 
     Preferences preferences_;

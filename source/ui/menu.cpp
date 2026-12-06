@@ -500,11 +500,12 @@ void MenuView::drawReadingText(const reader::Page& page, const reader::Layout& l
 }
 
 void MenuView::drawReaderPage(const reader::Session& session, std::size_t pageIndex,
-                              ImageTexture& illustration, int width, int height, int offset) {
+                              ImageTexture& illustration, int width, int height, int offset,
+                              const char* footer, bool warning) {
     const auto theme = readerPalette(preferences_.theme);
     const auto& page = session.pageAt(pageIndex);
     const auto& layout = session.layout();
-    const int inset = width == readerTopWidth ? 28 : 18;
+    const int inset = width == readerScreenHeight ? 18 : 28;
     const auto title = shortenUtf8(session.title(), 64);
     const float pageTop = offset + (height - layout.height) / 2;
     text(title.c_str(), 0, offset + 8, 0.46f, theme.muted, width, width - 2 * inset);
@@ -522,15 +523,21 @@ void MenuView::drawReaderPage(const reader::Session& session, std::size_t pageIn
     }
     char counter[64];
     std::snprintf(counter, sizeof(counter), "%zu / %zu", pageIndex + 1, session.pageCount());
-    text(counter, 0, offset + height - 21, 0.44f, theme.muted, width);
+    const int footerY = offset + height - 21;
+    if (footer) {
+        text(counter, inset, footerY, 0.44f, theme.muted, 0, 86);
+        text(footer, 118, footerY, 0.42f, warning ? theme.warning : theme.muted, 0, width - 118 - inset);
+    } else {
+        text(counter, 0, footerY, 0.44f, theme.muted, width);
+    }
 }
 
 void MenuView::drawReaderControls(const reader::Session& session, bool portrait, const char* notice) {
     const auto theme = readerPalette(preferences_.theme);
     const int width = portrait ? readerScreenHeight : readerTouchWidth;
     const int inner = width - 40;
-    const auto firstPage = portrait ? session.spreadStart() : session.pageIndex();
-    const auto lastPage = portrait ? session.spreadEnd() : session.pageIndex();
+    const auto firstPage = session.spreadStart();
+    const auto lastPage = session.spreadEnd();
     const auto percent = session.completionPercent(lastPage);
     const auto title = shortenUtf8(session.title(), 64);
     text("CURRENT READING", 20, 9, 0.42f, theme.muted);
@@ -568,16 +575,15 @@ void MenuView::drawReaderControls(const reader::Session& session, bool portrait,
         text(control.label, bounds.x, bounds.y + 7, 0.46f,
              enabled ? theme.ink : theme.muted, bounds.width, bounds.width - 8);
     }
-    const auto hint = portrait ? "D-pad toward hinge: hide controls" : "D-pad Left/Right: chapter   START: exit";
+    const auto hint = portrait ? "D-pad toward hinge: hide controls" : "D-pad Up: hide controls";
     text(notice ? notice : hint, 0, portrait ? 294 : 215, 0.42f,
          notice ? theme.warning : theme.muted, width, inner);
 }
 
 bool MenuView::drawReader(const reader::Session& session, bool controlsVisible, const char* notice) {
     const bool portrait = preferences_.orientation == Orientation::Portrait;
-    const auto first = portrait ? session.spreadStart() : session.pageIndex();
-    const bool showControls = !portrait || controlsVisible;
-    const bool showFacingPage = !showControls && session.spreadEnd() > first;
+    const auto first = session.spreadStart();
+    const bool showFacingPage = !controlsVisible && session.spreadEnd() > first;
     prepareIllustration(session, session.pageAt(first), readerImages_[0]);
     if (showFacingPage) prepareIllustration(session, session.pageAt(first + 1), readerImages_[1]);
 
@@ -590,19 +596,23 @@ bool MenuView::drawReader(const reader::Session& session, bool controlsVisible, 
         rotateReaderView(readerTopWidth);
         constexpr int offset = (readerTopWidth - readerTouchWidth) / 2;
         drawReaderPage(session, first, readerImages_[0].image, readerScreenHeight, readerTouchWidth, offset);
-        const char* hint = showControls ? nullptr : "D-pad toward hinge: show controls";
+        const char* hint = controlsVisible ? nullptr : "D-pad toward hinge: show controls";
         if (notice || hint) text(notice ? notice : hint, 0, offset + readerTouchWidth + 13, 0.42f,
              notice ? theme.warning : theme.muted, readerScreenHeight, readerScreenHeight - 32);
     } else {
-        drawReaderPage(session, first, readerImages_[0].image, readerTopWidth, readerScreenHeight, 0);
+        const char* footer = controlsVisible ? nullptr : (notice ? notice : "D-pad Up: show controls");
+        drawReaderPage(session, first, readerImages_[0].image, readerTopWidth, readerScreenHeight,
+                       0, footer, notice != nullptr);
     }
 
     C2D_TargetClear(bottom_, theme.paper);
     C2D_SceneBegin(bottom_);
     if (portrait) rotateReaderView(readerTouchWidth);
-    if (showControls) drawReaderControls(session, portrait, portrait ? nullptr : notice);
+    if (controlsVisible) drawReaderControls(session, portrait, portrait ? nullptr : notice);
     else if (showFacingPage) {
-        drawReaderPage(session, first + 1, readerImages_[1].image, readerScreenHeight, readerTouchWidth, 0);
+        drawReaderPage(session, first + 1, readerImages_[1].image,
+                       portrait ? readerScreenHeight : readerTouchWidth,
+                       portrait ? readerTouchWidth : readerScreenHeight, 0);
     }
     if (portrait) C2D_ViewReset();
     C3D_FrameEnd(0);

@@ -67,7 +67,6 @@ private:
     void openBook(std::size_t index, const reader::Location* bookmark = nullptr,
                   std::unique_ptr<reader::Session> session = nullptr);
     std::unique_ptr<reader::Session> startSession(const std::string& path);
-    bool portrait() const { return library_.preferences().orientation == Orientation::Portrait; }
     void adjustSettings(int direction);
     void activate();
     void back();
@@ -483,8 +482,7 @@ void Application::back() {
 }
 
 void Application::recordProgress() {
-    const auto page = portrait() ? reading_->spreadEnd() : reading_->pageIndex();
-    library_.record(currentBook_, reading_->location(), reading_->completionPercent(page));
+    library_.record(currentBook_, reading_->location(), reading_->completionPercent(reading_->spreadEnd()));
     saveAt_ = Clock::now() + std::chrono::seconds(2);
 }
 
@@ -504,10 +502,10 @@ void Application::read(ReaderChoice choice) {
     bool changed = false;
     switch (choice) {
         case ReaderChoice::PreviousPage:
-            changed = portrait() ? reading_->previousSpread() : reading_->previousPage();
+            changed = reading_->previousSpread();
             break;
         case ReaderChoice::NextPage:
-            changed = portrait() ? reading_->nextSpread() : reading_->nextPage();
+            changed = reading_->nextSpread();
             break;
         case ReaderChoice::PreviousChapter: changed = reading_->previousChapter(); break;
         case ReaderChoice::NextChapter: changed = reading_->nextChapter(); break;
@@ -564,12 +562,12 @@ void Application::loop() {
                     controlsUntil_.reset();
                     dirty_ = true;
                 }
-                if (portrait() && input.pressed(Action::Previous)) {
+                if (input.pressed(Action::Previous)) {
                     if (controlsUntil_) controlsUntil_.reset();
                     else controlsUntil_ = hideAt;
                     notice_ = nullptr;
                     dirty_ = true;
-                } else if (const auto choice = readerChoice(input, view_, !portrait() || controlsUntil_)) {
+                } else if (const auto choice = readerChoice(input, view_, controlsUntil_.has_value())) {
                     if (controlsUntil_) controlsUntil_ = hideAt;
                     notice_ = nullptr;
                     read(*choice);

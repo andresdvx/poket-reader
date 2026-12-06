@@ -5,7 +5,7 @@
 namespace poket {
 
 reader::Layout readingLayout(const Preferences& preferences) {
-    constexpr std::array widths{364.0f, 344.0f, 316.0f};
+    constexpr std::array widths{284.0f, 264.0f, 236.0f};
     constexpr std::array heights{176.0f, 172.0f, 160.0f};
     constexpr std::array scales{0.52f, 0.62f, 0.77f};
     constexpr std::array lineHeights{16.0f, 19.0f, 24.0f};
@@ -15,8 +15,8 @@ reader::Layout readingLayout(const Preferences& preferences) {
     const auto size = static_cast<unsigned>(preferences.size);
     const auto spacing = static_cast<unsigned>(preferences.spacing);
     const bool portrait = preferences.orientation == Orientation::Portrait;
-    // Match the shorter rotated screen so both visible pages share a layout.
-    return {widths.at(margins) - (portrait ? 160 : 0), heights.at(margins) + (portrait ? 80 : 0), scales.at(size),
+    // Both pages use the dimensions of the smaller screen in the selected orientation.
+    return {widths.at(margins) - (portrait ? 80 : 0), heights.at(margins) + (portrait ? 80 : 0), scales.at(size),
             lineHeights.at(size) + lineOffsets.at(spacing), gaps.at(spacing)};
 }
 
